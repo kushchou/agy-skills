@@ -65,6 +65,10 @@ Details.
             self.assertEqual(skill.scope, Scope.WORKSPACE)
             self.assertEqual(len(skill.scripts), 1)
             self.assertEqual(skill.scripts[0].name, "run.sh")
+            # Verify tokens reflects description only, not entire raw_content
+            self.assertEqual(skill.tokens, 10)
+            self.assertEqual(skill.description_tokens, 10)
+            self.assertGreater(skill.total_tokens, skill.tokens)
 
     def test_rule_from_file(self):
         with tempfile.NamedTemporaryFile("w+", suffix=".md", delete=False) as tf:

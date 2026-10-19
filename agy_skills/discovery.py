@@ -6,10 +6,12 @@ from typing import Dict, List, Optional, Set, Tuple, Union
 
 from .models import DEFAULT_TOKEN_BUDGET, Rule, Scope, Skill, Subagent
 from .state import (
+    get_global_config_path,
     is_rule_enabled,
     is_skill_enabled,
     is_subagent_enabled,
     load_config_for_scope,
+    read_config,
     set_rule_enabled,
     set_skill_enabled,
     set_subagent_enabled,
@@ -200,6 +202,41 @@ class CustomizationRegistry:
                         else:
                             seen_names.add(skill.name)
                             skills.append(skill)
+
+        # 3. Skills bundled inside plugins (~/.gemini/config/plugins/<plugin>/skills)
+        plugins_dir = self.home_dir / ".gemini" / "config" / "plugins"
+        global_cfg = read_config(get_global_config_path(self.home_dir))
+        plugins_cfg = global_cfg.get("plugins", {})
+
+        if plugins_dir.is_dir():
+            for plugin_dir in sorted(plugins_dir.iterdir()):
+                if not plugin_dir.is_dir() or plugin_dir.name.startswith("."):
+                    continue
+                plugin_info = plugins_cfg.get(plugin_dir.name, {})
+                plugin_enabled = plugin_info.get("enabled", True) if isinstance(plugin_info, dict) else True
+
+                plugin_skills = plugin_dir / "skills"
+                if plugin_skills.is_dir():
+                    for item in sorted(plugin_skills.iterdir()):
+                        if not item.is_dir() or item.name.startswith("."):
+                            continue
+                        real_p = item.resolve()
+                        if real_p in seen_paths:
+                            continue
+                        seen_paths.add(real_p)
+
+                        skill = Skill.from_directory(item, Scope.GLOBAL)
+                        if skill is not None:
+                            skill.is_active = plugin_enabled
+                            validate_skill(skill)
+                            if skill.name in seen_names:
+                                for existing in skills:
+                                    if existing.name == skill.name:
+                                        existing.aliases.append(skill.path)
+                                        break
+                            else:
+                                seen_names.add(skill.name)
+                                skills.append(skill)
 
         return skills
 

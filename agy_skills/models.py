@@ -78,6 +78,7 @@ class Skill:
     skill_file: Path
     scope: Scope
     tokens: int = 0
+    total_tokens: int = 0
     is_active: bool = True
     is_valid: bool = True
     validation_errors: List[str] = field(default_factory=list)
@@ -94,6 +95,10 @@ class Skill:
     def entity_type(self) -> EntityType:
         return EntityType.SKILL
 
+    @property
+    def description_tokens(self) -> int:
+        return self.tokens
+
     @classmethod
     def from_directory(cls, dir_path: Path, scope: Scope) -> Optional["Skill"]:
         skill_file = dir_path / "SKILL.md"
@@ -104,7 +109,8 @@ class Skill:
         frontmatter, body = parse_frontmatter(content)
         name = frontmatter.get("name", dir_path.name)
         description = frontmatter.get("description", "")
-        tokens = estimate_tokens(content)
+        tokens = estimate_tokens(description)
+        total_tokens = estimate_tokens(content)
 
         def list_dir_files(sub: str) -> List[Path]:
             p = dir_path / sub
@@ -119,6 +125,7 @@ class Skill:
             skill_file=skill_file,
             scope=scope,
             tokens=tokens,
+            total_tokens=total_tokens,
             raw_content=content,
             body=body,
             is_active=True,

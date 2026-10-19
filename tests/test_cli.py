@@ -184,6 +184,50 @@ class TestCLI(unittest.TestCase):
         out = captured.getvalue()
         self.assertIn("adhere to Antigravity specifications", out)
 
+    def test_ai_docs_output(self):
+        from agy_skills.ai_docs import AI_DOCS, print_ai_docs
+        captured = io.StringIO()
+        sys.stdout = captured
+        try:
+            print_ai_docs()
+        finally:
+            sys.stdout = sys.__stdout__
+
+        out = captured.getvalue()
+        self.assertIn("# AGY-SKILLS CLI - AI Agent Guide", out)
+        self.assertIn("CRITICAL: Execution Invariants", out)
+        self.assertIn("Scope Precedence", out)
+        self.assertIn("Token Budget Cap", out)
+        self.assertNotIn("NEVER run bare", out)
+        self.assertIn("Command Reference", out)
+        self.assertIn("status --json", out)
+
+    def test_cli_main_ai_flag(self):
+        from unittest.mock import patch
+        from agy_skills.main import main
+
+        for argv in [["agy-skills", "--ai"], ["agy-skills", "ai"]]:
+            captured = io.StringIO()
+            with patch.object(sys, "argv", argv):
+                with patch("sys.stdout", captured):
+                    with self.assertRaises(SystemExit) as cm:
+                        main()
+                    self.assertEqual(cm.exception.code, 0)
+            self.assertIn("# AGY-SKILLS CLI - AI Agent Guide", captured.getvalue())
+
+    def test_cli_main_non_tty_fallback(self):
+        from unittest.mock import patch
+        from agy_skills.main import main
+
+        captured = io.StringIO()
+        with patch.object(sys, "argv", ["agy-skills", "-w", str(self.root)]):
+            with patch("sys.stdout", captured):
+                with patch("sys.stdin.isatty", return_value=False):
+                    with self.assertRaises(SystemExit) as cm:
+                        main()
+                    self.assertEqual(cm.exception.code, 0)
+        self.assertIn("usage: agy-skills", captured.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

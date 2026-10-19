@@ -87,6 +87,33 @@ class TestSkillManagerTUI(unittest.TestCase):
         self.assertTrue(demo_skill.is_active)
         self.assertEqual(self.registry.get_total_active_tokens(), initial_tokens)
 
+    def test_tui_skill_token_size_is_description_only(self):
+        items = self.tui.get_flattened_selectable_items()
+        demo_skill = next((i for i in items if isinstance(i, Skill) and i.name == "demo-tool"), None)
+        self.assertIsNotNone(demo_skill)
+
+        # Token size must be estimated from description only
+        self.assertEqual(demo_skill.tokens, 11)
+        # Total tokens of the raw SKILL.md is substantially larger
+        self.assertGreater(demo_skill.total_tokens, demo_skill.tokens)
+
+        # Select demo_skill in TUI
+        self.tui.selected_index = items.index(demo_skill)
+        stdscr = MagicMock()
+        stdscr.getmaxyx.return_value = (35, 120)
+        self.tui._draw_split_view(stdscr, 35, 120)
+
+        # Inspect all strings added to curses screen
+        calls = [str(args[0][2]) for args in stdscr.addstr.call_args_list]
+
+        # Verify left pane shows description token count (~12t) and NOT total tokens (~34t)
+        self.assertTrue(any(f"~{demo_skill.tokens}t" in c for c in calls))
+        self.assertFalse(any(f"~{demo_skill.total_tokens}t" in c for c in calls))
+
+        # Verify inspector header shows Tokens: ~12 tok and NOT ~34 tok
+        self.assertTrue(any(f"Tokens: ~{demo_skill.tokens} tok" in c for c in calls))
+        self.assertFalse(any(f"Tokens: ~{demo_skill.total_tokens} tok" in c for c in calls))
+
     def test_activate_and_deactivate_all(self):
         items = self.tui.get_flattened_selectable_items()
         self.tui.registry.deactivate_all(items)

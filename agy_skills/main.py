@@ -1,6 +1,7 @@
 """Main entrypoint for agy-skills CLI and TUI."""
 
 import argparse
+import os
 from pathlib import Path
 import sys
 from typing import Optional
@@ -31,6 +32,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         prog="agy-skills",
         description="Lean & Trustworthy Antigravity Skills & Rules Manager across Workspace and Global scopes.",
+    )
+    parser.add_argument(
+        "--ai",
+        action="store_true",
+        help="Print AI assistant documentation guide.",
     )
     parser.add_argument(
         "-w", "--workspace",
@@ -114,7 +120,15 @@ def main() -> None:
     # lint subcommand
     subparsers.add_parser("lint", help="Validate all skills and rules.")
 
+    # ai subcommand
+    subparsers.add_parser("ai", help="Print AI assistant documentation guide.")
+
     args = parser.parse_args()
+
+    if getattr(args, "ai", False) or args.command == "ai":
+        from .ai_docs import print_ai_docs
+        print_ai_docs()
+        sys.exit(0)
 
     try:
         registry = CustomizationRegistry(workspace_root=args.workspace)
@@ -153,7 +167,13 @@ def main() -> None:
             sys.exit(cli_lint(registry))
 
         else:
-            # Launch 2-pane TUI when no subcommand or action flag is given
+            # Fallback cleanly in non-interactive / automated environments (e.g., pipes, agent subprocesses, dumb terminals)
+            term = os.environ.get("TERM", "")
+            if not sys.stdin.isatty() or not sys.stdout.isatty() or term in ("", "dumb"):
+                parser.print_help()
+                sys.exit(0)
+
+            # Launch 2-pane TUI when running in an interactive terminal
             app = SkillManagerTUI(registry)
             app.run()
 

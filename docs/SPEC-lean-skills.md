@@ -28,7 +28,8 @@ This refactor prunes synthetic components and establishes a lean, deterministic,
   - `path`: Path to directory
   - `skill_file`: Path to `SKILL.md`
   - `scope`: `Scope`
-  - `tokens`: integer (computed as `max(1, round(len(raw_content) / 3.5))`)
+  - `tokens`: integer (computed as `max(1, round(len(description) / 3.5))`, context cost of description only)
+  - `total_tokens`: integer (computed as `max(1, round(len(raw_content) / 3.5))`, full file content)
   - `is_active`: boolean
   - `is_valid`: boolean
   - `validation_errors`: List[str]

@@ -276,6 +276,7 @@ def cli_info(
                 "path": str(item.path),
                 "skill_file": str(item.skill_file),
                 "tokens": item.tokens,
+                "total_tokens": item.total_tokens,
                 "is_active": item.is_active,
                 "is_valid": item.is_valid,
                 "validation_errors": item.validation_errors,

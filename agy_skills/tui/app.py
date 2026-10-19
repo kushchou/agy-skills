@@ -485,7 +485,10 @@ class SkillManagerTUI:
 
     def run_curses(self, stdscr: Any) -> None:
         """Main event loop for curses application."""
-        curses.curs_set(0)
+        try:
+            curses.curs_set(0)
+        except Exception:
+            pass
         stdscr.nodelay(False)
         stdscr.keypad(True)
         self._init_colors()
