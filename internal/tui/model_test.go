@@ -9,8 +9,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/kush-chou/agy-skills/internal/config"
-	"github.com/kush-chou/agy-skills/internal/discover"
+	"github.com/kushchou/agy-skills/internal/config"
+	"github.com/kushchou/agy-skills/internal/discover"
 )
 
 func TestModelTabsIsolationFilterToggleAndRemoval(t *testing.T) {

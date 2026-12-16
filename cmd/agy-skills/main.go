@@ -10,16 +10,23 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/kush-chou/agy-skills/internal/budget"
-	"github.com/kush-chou/agy-skills/internal/discover"
-	"github.com/kush-chou/agy-skills/internal/lint"
-	"github.com/kush-chou/agy-skills/internal/tui"
+	"github.com/kushchou/agy-skills/internal/budget"
+	"github.com/kushchou/agy-skills/internal/discover"
+	"github.com/kushchou/agy-skills/internal/lint"
+	"github.com/kushchou/agy-skills/internal/tui"
+)
+
+var (
+	version = "dev"
+	commit  = "none"
+	date    = "unknown"
 )
 
 type globalOpts struct {
-	workspace string
-	homeDir   string
-	jsonOut   bool
+	workspace   string
+	homeDir     string
+	jsonOut     bool
+	showVersion bool
 }
 
 func main() {
@@ -34,6 +41,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if showHelp {
 		printUsage(stdout)
+		return 0
+	}
+	if opts.showVersion || (len(rest) > 0 && rest[0] == "version") {
+		fmt.Fprintf(stdout, "agy-skills %s (%s, %s)\n", version, commit, date)
 		return 0
 	}
 
@@ -110,6 +121,8 @@ func extractGlobalOpts(args []string) (globalOpts, []string, bool, error) {
 			opts.jsonOut = true
 		case arg == "-h" || arg == "--help":
 			showHelp = true
+		case arg == "-v" || arg == "--version":
+			opts.showVersion = true
 		case arg == "-w" || arg == "--workspace":
 			if i+1 >= len(args) {
 				return opts, nil, false, fmt.Errorf("flag %s requires a directory path", arg)
@@ -150,10 +163,12 @@ Commands:
   disable <name>         Disable an item (uses agy plugin for global plugins, else config.json)
   remove <name> --yes    Delete item from disk and remove its config.json entry
   lint                   Run compliance checks on skills, rules, plugins, and budgets
+  version                Print build version information
 
 Global flags:
   -w, --workspace <dir>  Workspace root (defaults to auto-detected repo root)
-      --json             Output machine-readable JSON`)
+      --json             Output machine-readable JSON
+  -v, --version          Print version and exit`)
 }
 
 func cmdStatus(reg *discover.Registry, jsonOut bool, stdout io.Writer) int {

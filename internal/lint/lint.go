@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/kush-chou/agy-skills/internal/budget"
-	"github.com/kush-chou/agy-skills/internal/discover"
+	"github.com/kushchou/agy-skills/internal/budget"
+	"github.com/kushchou/agy-skills/internal/discover"
 )
 
 // Severity levels for lint issues.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kush-chou/agy-skills/internal/config"
+	"github.com/kushchou/agy-skills/internal/config"
 )
 
 func TestDiscoverOfficialSpecCompliance(t *testing.T) {

@@ -8,18 +8,42 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  go:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Go
+        uses: actions/setup-go@v5
         with:
-          python-version: "3.11"
+          go-version-file: go.mod
 
-      - name: Run verification suite
+      - name: Run Go tests and vet
         run: |
-          chmod +x scripts/ci.sh
-          ./scripts/ci.sh
+          go test -race -count=1 ./cmd/... ./internal/...
+          go vet ./cmd/... ./internal/...
+          go build -o agy-skills ./cmd/agy-skills
+          ./agy-skills --version
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Lint and build web
+        run: |
+          npm ci
+          npm run lint
+          npm run build

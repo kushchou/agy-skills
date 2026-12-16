@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kush-chou/agy-skills/internal/config"
+	"github.com/kushchou/agy-skills/internal/config"
 )
 
 func TestCLISurfaceAndMutations(t *testing.T) {
@@ -102,6 +102,14 @@ Use plain language.
 	code = run([]string{"--home", home, "-w", ws, "lint"}, &out, &errBuf)
 	if code != 0 || !strings.Contains(out.String(), "passed lint") {
 		t.Fatalf("lint failed (code=%d): %s", code, out.String())
+	}
+
+	// 5. --version exits 0 and prints version info.
+	out.Reset()
+	errBuf.Reset()
+	code = run([]string{"--version"}, &out, &errBuf)
+	if code != 0 || !strings.Contains(out.String(), "agy-skills ") {
+		t.Fatalf("--version failed (code=%d): %s", code, out.String())
 	}
 }
 

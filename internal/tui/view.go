@@ -7,8 +7,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/kush-chou/agy-skills/internal/discover"
-	"github.com/kush-chou/agy-skills/internal/lint"
+	"github.com/kushchou/agy-skills/internal/discover"
+	"github.com/kushchou/agy-skills/internal/lint"
 )
 
 func (m *Model) View() string {

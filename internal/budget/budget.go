@@ -4,7 +4,7 @@ package budget
 import (
 	"sort"
 
-	"github.com/kush-chou/agy-skills/internal/discover"
+	"github.com/kushchou/agy-skills/internal/discover"
 )
 
 // Official Antigravity platform limits and Agent Skills standard recommendations.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kush-chou/agy-skills/internal/budget"
-	"github.com/kush-chou/agy-skills/internal/discover"
+	"github.com/kushchou/agy-skills/internal/budget"
+	"github.com/kushchou/agy-skills/internal/discover"
 )
 
 func TestLintOfficialAntigravityRules(t *testing.T) {

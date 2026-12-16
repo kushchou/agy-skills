@@ -1,4 +1,4 @@
-module github.com/kush-chou/agy-skills
+module github.com/kushchou/agy-skills
 
 go 1.27.5
 

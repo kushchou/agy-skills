@@ -3,7 +3,7 @@ package budget
 import (
 	"testing"
 
-	"github.com/kush-chou/agy-skills/internal/discover"
+	"github.com/kushchou/agy-skills/internal/discover"
 )
 
 func TestSummarizeSeparatesBudgetsAndRanksEvictionCandidates(t *testing.T) {

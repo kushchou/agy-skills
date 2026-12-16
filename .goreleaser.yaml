@@ -1,0 +1,55 @@
+version: 2
+
+project_name: agy-skills
+
+before:
+  hooks:
+    - go mod tidy
+    - go test -race ./cmd/... ./internal/...
+
+builds:
+  - id: agy-skills
+    main: ./cmd/agy-skills
+    binary: agy-skills
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{.Date}}
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    name_template: "agy-skills_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+brews:
+  - name: agy-skills
+    repository:
+      owner: kushchou
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    skip_upload: "{{ if not .Env.HOMEBREW_TAP_GITHUB_TOKEN }}true{{ else }}auto{{ end }}"
+    directory: Formula
+    homepage: https://agy-skills.sh
+    description: Read-only Antigravity customization manager, budget auditor, and TUI
+    license: MIT
+    test: |
+      system "#{bin}/agy-skills", "--version"

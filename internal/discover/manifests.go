@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kush-chou/agy-skills/internal/config"
+	"github.com/kushchou/agy-skills/internal/config"
 )
 
 type manifestFile struct {

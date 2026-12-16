@@ -9,9 +9,9 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/kush-chou/agy-skills/internal/budget"
-	"github.com/kush-chou/agy-skills/internal/discover"
-	"github.com/kush-chou/agy-skills/internal/lint"
+	"github.com/kushchou/agy-skills/internal/budget"
+	"github.com/kushchou/agy-skills/internal/discover"
+	"github.com/kushchou/agy-skills/internal/lint"
 )
 
 const (

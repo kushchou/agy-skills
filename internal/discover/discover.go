@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kush-chou/agy-skills/internal/config"
+	"github.com/kushchou/agy-skills/internal/config"
 )
 
 const maxRuleBytesCap = 24000
