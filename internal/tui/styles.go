@@ -3,14 +3,14 @@ package tui
 import "github.com/charmbracelet/lipgloss"
 
 var (
-	colorAccent  = lipgloss.AdaptiveColor{Light: "#4F46E5", Dark: "#818CF8"}
+	colorAccent  = lipgloss.AdaptiveColor{Light: "#2F71E3", Dark: "#2F71E3"}
 	colorGreen   = lipgloss.AdaptiveColor{Light: "#15803D", Dark: "#4ADE80"}
 	colorCyan    = lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#38BDF8"}
 	colorAmber   = lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#FBBF24"}
 	colorRed     = lipgloss.AdaptiveColor{Light: "#B91C1C", Dark: "#F87171"}
 	colorMuted   = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#9CA3AF"}
 	colorBorder  = lipgloss.AdaptiveColor{Light: "#D1D5DB", Dark: "#374151"}
-	colorSelect  = lipgloss.AdaptiveColor{Light: "#E0E7FF", Dark: "#1E293B"}
+	colorSelect  = lipgloss.AdaptiveColor{Light: "#DBEAFE", Dark: "#1D2D44"}
 	colorSelectF = lipgloss.AdaptiveColor{Light: "#111827", Dark: "#F9FAFB"}
 
 	titleStyle = lipgloss.NewStyle().
