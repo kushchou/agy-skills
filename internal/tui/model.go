@@ -636,19 +636,38 @@ func (m *Model) matchesTab(it listItem) bool {
 }
 
 func (m *Model) visibleListRows() int {
-	// Header(4) + tabs(1) + optional bar(1) + pane borders(2) + footer(2)
-	reserved := 10
-	if m.filtering || m.filterInput.Value() != "" || m.confirmRemove {
-		reserved++
+	width := m.effectiveWidth()
+	used := lineCount(m.renderHeader(width)) +
+		lineCount(m.renderTabs(width)) +
+		lineCount(m.renderFooter(width)) +
+		2 // pane top + bottom borders
+
+	if bar := m.renderActionBar(width); bar != "" {
+		used += lineCount(bar)
 	}
-	if m.width < 84 {
-		reserved += 4
+	if width < 84 {
+		used++ // compact selected summary line
 	}
-	rows := m.height - reserved
-	if rows < 4 {
-		rows = 4
+
+	rows := m.height - used
+	if rows < 3 {
+		rows = 3
 	}
 	return rows
+}
+
+func (m *Model) effectiveWidth() int {
+	if m.width < 40 {
+		return 40
+	}
+	return m.width
+}
+
+func lineCount(s string) int {
+	if s == "" {
+		return 0
+	}
+	return strings.Count(s, "\n") + 1
 }
 
 func (m *Model) clampScroll() {

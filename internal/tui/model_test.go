@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/kush-chou/agy-skills/internal/config"
 	"github.com/kush-chou/agy-skills/internal/discover"
@@ -119,6 +120,73 @@ Keep things simple.
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
 	if _, err := os.Stat(filepath.Join(home, ".gemini", "config", "skills", "alpha-skill")); !os.IsNotExist(err) {
 		t.Fatal("expected alpha-skill directory deleted after confirming y")
+	}
+}
+
+func TestViewNeverOverflowsTerminalBounds(t *testing.T) {
+	home := t.TempDir()
+	ws := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(ws, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	writeTestFile(t, filepath.Join(home, ".gemini", "config", "plugins", "android-cli-plugin", "plugin.json"), `{"name": "android-cli-plugin"}`)
+	writeTestFile(t, filepath.Join(home, ".gemini", "config", "plugins", "android-cli-plugin", "skills", "android-device-hub", "SKILL.md"), `---
+name: android-device-hub
+description: Very long description that should wrap cleanly inside the right detail pane without ever overflowing the terminal width or height bounds.
+---
+
+# Device Hub
+`)
+	writeTestFile(t, filepath.Join(home, ".gemini", "config", "skills", "navigation-event", "SKILL.md"), `---
+name: navigation-event
+description: Navigation event skill.
+---
+
+# Nav
+`)
+
+	reg, err := discover.Discover(ws, home)
+	if err != nil {
+		t.Fatalf("Discover failed: %v", err)
+	}
+
+	sizes := []struct{ w, h int }{
+		{120, 36},
+		{100, 30},
+		{90, 26},
+		{84, 24},
+		{72, 22},
+		{60, 20},
+	}
+
+	for _, sz := range sizes {
+		m := NewModel(reg)
+		m.Update(tea.WindowSizeMsg{Width: sz.w, Height: sz.h})
+
+		for _, mode := range []string{"normal", "filter", "confirm"} {
+			switch mode {
+			case "filter":
+				m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+			case "confirm":
+				m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+			}
+
+			view := m.View()
+			if strings.Contains(view, "\ntok") {
+				t.Fatalf("size %dx%d (%s) wrapped 'tok' onto a second line:\n%s", sz.w, sz.h, mode, view)
+			}
+			lines := strings.Split(view, "\n")
+			if len(lines) > sz.h {
+				t.Fatalf("size %dx%d (%s) exceeded height: got %d lines\n%s", sz.w, sz.h, mode, len(lines), view)
+			}
+			for i, line := range lines {
+				if lw := lipgloss.Width(line); lw > sz.w {
+					t.Fatalf("size %dx%d (%s) line %d width %d > %d: %q", sz.w, sz.h, mode, i, lw, sz.w, line)
+				}
+			}
+		}
 	}
 }
 

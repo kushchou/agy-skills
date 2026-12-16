@@ -12,31 +12,45 @@ import (
 )
 
 func (m *Model) View() string {
-	width := m.width
-	if width < 40 {
-		width = 40
-	}
+	width := m.effectiveWidth()
 
 	var sections []string
 	sections = append(sections, m.renderHeader(width))
 	sections = append(sections, m.renderTabs(width))
+	if bar := m.renderActionBar(width); bar != "" {
+		sections = append(sections, bar)
+	}
+	sections = append(sections, m.renderMainPanes(width))
+	sections = append(sections, m.renderFooter(width))
 
+	out := strings.Join(sections, "\n")
+	if m.height > 0 {
+		lines := strings.Split(out, "\n")
+		if len(lines) > m.height {
+			lines = lines[:m.height]
+			out = strings.Join(lines, "\n")
+		}
+	}
+	return out
+}
+
+func (m *Model) renderActionBar(width int) string {
 	if m.confirmRemove && m.removeTarget != nil {
-		msg := fmt.Sprintf("Remove %s %q from disk and config?  [y] Yes, delete   [n/Esc] Cancel", m.removeTarget.kind, m.removeTarget.name)
-		sections = append(sections, confirmBannerStyle.Width(maxInt(20, width-2)).Render(msg))
-	} else if m.filtering || m.filterInput.Value() != "" {
+		msg := fmt.Sprintf("Remove %s %q from disk and config? [y] Yes, delete  [n/Esc] Cancel", m.removeTarget.kind, m.removeTarget.name)
+		boxW := maxInt(20, width-2)
+		innerW := maxInt(16, boxW-2)
+		return confirmBannerStyle.Width(boxW).MaxWidth(width).Render(truncateText(msg, innerW))
+	}
+	if m.filtering || m.filterInput.Value() != "" {
 		prefix := keyHintStyle.Render("Filter (/): ")
 		suffix := mutedStyle.Render("  (Enter keep · Esc clear)")
 		if !m.filtering {
 			suffix = mutedStyle.Render("  (/ edit · Esc clear)")
 		}
-		sections = append(sections, prefix+m.filterInput.View()+suffix)
+		line := prefix + m.filterInput.View() + suffix
+		return lipgloss.NewStyle().MaxWidth(width).Render(line)
 	}
-
-	sections = append(sections, m.renderMainPanes(width))
-	sections = append(sections, m.renderFooter(width))
-
-	return strings.Join(sections, "\n")
+	return ""
 }
 
 func (m *Model) renderHeader(width int) string {
@@ -61,26 +75,26 @@ func (m *Model) renderHeader(width int) string {
 		lintBadge = warnStyle.Render(fmt.Sprintf("! %d warn", warnCount))
 	}
 
-	title := titleStyle.Render("agy-skills") + mutedStyle.Render("  ·  workspace: "+wsLabel)
-	leftTop := title
-	rightTop := lintBadge
-	pad := maxInt(1, width-lipgloss.Width(leftTop)-lipgloss.Width(rightTop))
-	line1 := leftTop + strings.Repeat(" ", pad) + rightTop
+	wsPlain := truncateText("  ·  "+wsLabel, maxInt(8, width-lipgloss.Width(lintBadge)-12))
+	leftTop := titleStyle.Render("agy-skills") + mutedStyle.Render(wsPlain)
+	pad := maxInt(1, width-lipgloss.Width(leftTop)-lipgloss.Width(lintBadge))
+	line1 := lipgloss.NewStyle().MaxWidth(width).Render(leftTop + strings.Repeat(" ", pad) + lintBadge)
 
 	barWidth := 18
-	if width < 76 {
+	if width < 70 {
 		barWidth = 10
 	}
-	custBar := renderBudgetBar("Customizations", m.summary.CustomizationsUsed, m.summary.CustomizationsLimit, barWidth)
-	rulesBar := renderBudgetBar("Rules         ", m.summary.RulesUsed, m.summary.RulesLimit, barWidth)
+	custBar := lipgloss.NewStyle().MaxWidth(width).Render(renderBudgetBar("Customizations", m.summary.CustomizationsUsed, m.summary.CustomizationsLimit, barWidth))
+	rulesBar := lipgloss.NewStyle().MaxWidth(width).Render(renderBudgetBar("Rules         ", m.summary.RulesUsed, m.summary.RulesLimit, barWidth))
 
-	counts := mutedStyle.Render(fmt.Sprintf(
+	countsPlain := fmt.Sprintf(
 		"Skills %d/%d (%d manual) · Plugins %d/%d · Rules %d/%d · Agents %d",
 		m.summary.SkillsActive, m.summary.SkillsActive+m.summary.SkillsDisabled, m.summary.SkillsManual,
 		m.summary.PluginsActive, m.summary.PluginsActive+m.summary.PluginsDisabled,
 		m.summary.RulesActive, m.summary.RulesActive+m.summary.RulesDisabled,
 		m.summary.SubagentsActive,
-	))
+	)
+	counts := mutedStyle.Render(truncateText(countsPlain, width))
 
 	return strings.Join([]string{line1, custBar, rulesBar, counts}, "\n")
 }
@@ -111,10 +125,14 @@ func renderBudgetBar(label string, used, limit, barWidth int) string {
 
 func (m *Model) renderTabs(width int) string {
 	var parts []string
+	compact := width < 78
 	for i := 0; i < tabCount; i++ {
-		label := fmt.Sprintf("%d %s", i+1, tabLabels[i])
+		label := fmt.Sprintf("%d:%s", i+1, tabLabels[i])
+		if compact {
+			label = fmt.Sprintf("%d:%s", i+1, tabLabels[i][:minInt(3, len(tabLabels[i]))])
+		}
 		if i == tabLint && len(m.issues) > 0 {
-			label = fmt.Sprintf("%d %s(%d)", i+1, tabLabels[i], len(m.issues))
+			label = fmt.Sprintf("%s(%d)", label, len(m.issues))
 		}
 		if i == m.activeTab {
 			parts = append(parts, tabActiveStyle.Render(label))
@@ -122,44 +140,47 @@ func (m *Model) renderTabs(width int) string {
 			parts = append(parts, tabInactiveStyle.Render(label))
 		}
 	}
-	scopePill := mutedStyle.Render(fmt.Sprintf("Scope: %s  (%d items)", scopeCycle[m.scopeIdx], len(m.filtered)))
-	tabs := strings.Join(parts, " ")
-	gap := maxInt(1, width-lipgloss.Width(tabs)-lipgloss.Width(scopePill))
-	return tabs + strings.Repeat(" ", gap) + scopePill
+	tabs := strings.Join(parts, "")
+	scopePill := mutedStyle.Render(fmt.Sprintf("Scope: %s (%d)", scopeCycle[m.scopeIdx], len(m.filtered)))
+	if lipgloss.Width(tabs)+lipgloss.Width(scopePill)+1 <= width {
+		gap := width - lipgloss.Width(tabs) - lipgloss.Width(scopePill)
+		return tabs + strings.Repeat(" ", gap) + scopePill
+	}
+	return lipgloss.NewStyle().MaxWidth(width).Render(tabs)
 }
 
 func (m *Model) renderMainPanes(width int) string {
 	rows := m.visibleListRows()
 	if width < 84 {
-		listView := m.renderListPane(width-2, rows, true)
+		boxW := maxInt(20, width-2)
+		contentW := maxInt(16, boxW-2) // Padding(0, 1) takes 2 cols inside Width
+		listBox := focusedPaneStyle.Width(boxW).Height(rows).MaxWidth(width).MaxHeight(rows + 2).
+			Render(m.renderListContent(contentW, rows))
 		summary := m.renderCompactSelected(width)
-		return listView + "\n" + summary
+		return listBox + "\n" + summary
 	}
 
-	leftTotal := width * 46 / 100
-	if leftTotal < 38 {
-		leftTotal = 38
+	leftOuter := width * 46 / 100
+	if leftOuter < 36 {
+		leftOuter = 36
 	}
-	rightTotal := width - leftTotal
-	leftInner := maxInt(20, leftTotal-4)
-	rightInner := maxInt(20, rightTotal-4)
+	rightOuter := width - leftOuter
 
-	leftPane := focusedPaneStyle.Width(leftInner).Height(rows).Render(m.renderListContent(leftInner, rows))
-	rightPane := paneStyle.Width(rightInner).Height(rows).Render(m.renderDetailContent(rightInner, rows))
+	leftBoxW := maxInt(20, leftOuter-2)
+	leftContentW := maxInt(16, leftBoxW-2)
+	rightBoxW := maxInt(20, rightOuter-2)
+	rightContentW := maxInt(16, rightBoxW-2)
+
+	leftPane := focusedPaneStyle.Width(leftBoxW).Height(rows).MaxWidth(leftOuter).MaxHeight(rows + 2).
+		Render(m.renderListContent(leftContentW, rows))
+	rightPane := paneStyle.Width(rightBoxW).Height(rows).MaxWidth(rightOuter).MaxHeight(rows + 2).
+		Render(m.renderDetailContent(rightContentW, rows))
 	return lipgloss.JoinHorizontal(lipgloss.Top, leftPane, rightPane)
 }
 
-func (m *Model) renderListPane(innerWidth, rows int, focused bool) string {
-	st := paneStyle
-	if focused {
-		st = focusedPaneStyle
-	}
-	return st.Width(maxInt(20, innerWidth-2)).Height(rows).Render(m.renderListContent(maxInt(20, innerWidth-2), rows))
-}
-
-func (m *Model) renderListContent(innerWidth, rows int) string {
+func (m *Model) renderListContent(contentW, rows int) string {
 	if len(m.filtered) == 0 {
-		return mutedStyle.Render("No matching items. Press Esc to clear filter or s to switch scope.")
+		return clipLines(wrapText("No matching items. Press Esc to clear filter or s to switch scope.", contentW), rows)
 	}
 
 	end := m.listOffset + rows
@@ -170,12 +191,12 @@ func (m *Model) renderListContent(innerWidth, rows int) string {
 	lines := make([]string, 0, end-m.listOffset)
 	for i := m.listOffset; i < end; i++ {
 		it := m.filtered[i]
-		lines = append(lines, m.renderRow(it, innerWidth, i == m.cursor))
+		lines = append(lines, m.renderRow(it, contentW, i == m.cursor))
 	}
 	return strings.Join(lines, "\n")
 }
 
-func (m *Model) renderRow(it listItem, innerWidth int, selected bool) string {
+func (m *Model) renderRow(it listItem, contentW int, selected bool) string {
 	icon := activeIconStyle.Render("●")
 	if m.activeTab == tabLint && it.issue != nil {
 		if it.issue.Severity == lint.SeverityError {
@@ -194,6 +215,8 @@ func (m *Model) renderRow(it listItem, innerWidth int, selected bool) string {
 	rightTag := ""
 	if m.activeTab == tabLint && it.issue != nil {
 		rightTag = fmt.Sprintf("[%s]", it.issue.Kind)
+	} else if contentW < 34 {
+		rightTag = fmt.Sprintf("%dt", it.idleTokens)
 	} else {
 		rightTag = fmt.Sprintf("%d tok", it.idleTokens)
 	}
@@ -203,10 +226,12 @@ func (m *Model) renderRow(it listItem, innerWidth int, selected bool) string {
 		kindTag += "!"
 	}
 
-	prefixWidth := 2 + len(kindTag) + 1
-	availName := innerWidth - prefixWidth - len(rightTag) - 2
-	if availName < 8 {
-		availName = 8
+	// icon (1) + space (1) + kindTag + space (1) + label + gap (>=1) + rightTag
+	prefixCols := 2 + lipgloss.Width(kindTag) + 1
+	rightCols := lipgloss.Width(rightTag)
+	availName := contentW - prefixCols - rightCols - 1
+	if availName < 6 {
+		availName = 6
 	}
 
 	label := it.name
@@ -215,20 +240,22 @@ func (m *Model) renderRow(it listItem, innerWidth int, selected bool) string {
 	}
 	label = truncateText(label, availName)
 
-	left := fmt.Sprintf("%s %s %s", icon, mutedStyle.Render(kindTag), label)
 	if selected {
 		plainLeft := fmt.Sprintf("%s %s %s", plainIcon(it, m.activeTab), kindTag, label)
-		pad := maxInt(1, innerWidth-len([]rune(plainLeft))-len(rightTag))
-		return selectedRowStyle.Render(plainLeft + strings.Repeat(" ", pad) + rightTag)
+		gap := maxInt(1, contentW-lipgloss.Width(plainLeft)-rightCols)
+		row := truncateText(plainLeft+strings.Repeat(" ", gap)+rightTag, contentW)
+		return selectedRowStyle.Width(contentW).MaxWidth(contentW).Render(row)
 	}
 
-	pad := maxInt(1, innerWidth-lipgloss.Width(left)-len(rightTag))
-	return left + strings.Repeat(" ", pad) + mutedStyle.Render(rightTag)
+	left := fmt.Sprintf("%s %s %s", icon, mutedStyle.Render(kindTag), label)
+	gap := maxInt(1, contentW-lipgloss.Width(left)-rightCols)
+	row := left + strings.Repeat(" ", gap) + mutedStyle.Render(rightTag)
+	return lipgloss.NewStyle().MaxWidth(contentW).Render(row)
 }
 
-func (m *Model) renderDetailContent(innerWidth, rows int) string {
+func (m *Model) renderDetailContent(contentW, rows int) string {
 	if len(m.filtered) == 0 || m.cursor >= len(m.filtered) {
-		return mutedStyle.Render("Select an item to inspect its metadata, token cost, and lint status.")
+		return clipLines(wrapText("Select an item to inspect its metadata, token cost, and lint status.", contentW), rows)
 	}
 	it := m.filtered[m.cursor]
 
@@ -238,13 +265,13 @@ func (m *Model) renderDetailContent(innerWidth, rows int) string {
 		if it.issue.Severity == lint.SeverityError {
 			sev = errStyle.Render("ERROR")
 		}
-		lines = append(lines, sev+"  "+titleStyle.Render(it.issue.Name))
+		lines = append(lines, lipgloss.NewStyle().MaxWidth(contentW).Render(sev+"  "+titleStyle.Render(truncateText(it.issue.Name, maxInt(8, contentW-10)))))
 		lines = append(lines, fmt.Sprintf("Kind:  %s", it.issue.Kind))
 		lines = append(lines, "")
-		lines = append(lines, wrapText(it.issue.Message, innerWidth)...)
+		lines = append(lines, wrapText(it.issue.Message, contentW)...)
 		if it.issue.Path != "" {
 			lines = append(lines, "", mutedStyle.Render("Path:"))
-			lines = append(lines, wrapText(it.issue.Path, innerWidth)...)
+			lines = append(lines, wrapText(it.issue.Path, contentW)...)
 		}
 		return clipLines(lines, rows)
 	}
@@ -256,14 +283,15 @@ func (m *Model) renderDetailContent(innerWidth, rows int) string {
 		stateStr = disabledIconStyle.Render("disabled")
 	}
 
-	lines = append(lines, titleStyle.Render(it.displayName)+mutedStyle.Render("  ("+string(it.kind)+")"))
-	lines = append(lines, fmt.Sprintf("State:  %s   Source: %s", stateStr, it.source))
+	headerLine := titleStyle.Render(truncateText(it.displayName, maxInt(8, contentW-len(string(it.kind))-4))) + mutedStyle.Render(" ("+string(it.kind)+")")
+	lines = append(lines, lipgloss.NewStyle().MaxWidth(contentW).Render(headerLine))
+	lines = append(lines, lipgloss.NewStyle().MaxWidth(contentW).Render(fmt.Sprintf("State:  %s   Source: %s", stateStr, it.source)))
 
 	switch {
 	case it.skill != nil:
 		s := it.skill
-		lines = append(lines, fmt.Sprintf("Mode:   %s", it.mode))
-		lines = append(lines, fmt.Sprintf("Tokens: %d idle · %d body (%d lines, %d B)", s.IdleTokens, s.BodyTokens, s.Lines, s.SizeBytes))
+		lines = append(lines, wrapText(fmt.Sprintf("Mode:   %s", it.mode), contentW)...)
+		lines = append(lines, wrapText(fmt.Sprintf("Tokens: %d idle · %d body (%d lines, %d B)", s.IdleTokens, s.BodyTokens, s.Lines, s.SizeBytes), contentW)...)
 		if s.Versioned {
 			lines = append(lines, "Layout: versioned package")
 		}
@@ -273,21 +301,18 @@ func (m *Model) renderDetailContent(innerWidth, rows int) string {
 		if ver == "" {
 			ver = "-"
 		}
-		lines = append(lines, fmt.Sprintf("Ver:    %s   Idle: %d tok", ver, p.IdleTokens))
-		lines = append(lines, fmt.Sprintf("Bundle: %d skills · %d agents · %d rules · hooks=%v",
-			len(p.Skills), p.AgentCount, p.RuleCount, p.HasHooks))
+		lines = append(lines, wrapText(fmt.Sprintf("Ver:    %s   Idle: %d tok", ver, p.IdleTokens), contentW)...)
+		lines = append(lines, wrapText(fmt.Sprintf("Bundle: %d skills · %d agents · %d rules · hooks=%v",
+			len(p.Skills), p.AgentCount, p.RuleCount, p.HasHooks), contentW)...)
 		if len(p.MCPServers) > 0 {
-			lines = append(lines, "MCP:    "+truncateText(strings.Join(p.MCPServers, ", "), maxInt(10, innerWidth-8)))
+			lines = append(lines, wrapText("MCP:    "+strings.Join(p.MCPServers, ", "), contentW)...)
 		}
 		if len(p.Skills) > 0 {
 			lines = append(lines, "", mutedStyle.Render("Bundled skills:"))
-			limit := len(p.Skills)
-			if limit > 5 {
-				limit = 5
-			}
+			limit := minInt(5, len(p.Skills))
 			for i := 0; i < limit; i++ {
 				sk := p.Skills[i]
-				lines = append(lines, fmt.Sprintf("  • %s (%d tok)", truncateText(sk.Name, maxInt(10, innerWidth-14)), sk.IdleTokens))
+				lines = append(lines, fmt.Sprintf("  • %s (%d tok)", truncateText(sk.Name, maxInt(8, contentW-14)), sk.IdleTokens))
 			}
 			if len(p.Skills) > limit {
 				lines = append(lines, mutedStyle.Render(fmt.Sprintf("  … +%d more", len(p.Skills)-limit)))
@@ -295,26 +320,26 @@ func (m *Model) renderDetailContent(innerWidth, rows int) string {
 		}
 	case it.rule != nil:
 		r := it.rule
-		lines = append(lines, fmt.Sprintf("Trigger: %s   Idle: %d tok", it.mode, r.IdleTokens))
+		lines = append(lines, wrapText(fmt.Sprintf("Trigger: %s   Idle: %d tok", it.mode, r.IdleTokens), contentW)...)
 		if r.Globs != "" {
-			lines = append(lines, "Globs:   "+truncateText(r.Globs, maxInt(10, innerWidth-9)))
+			lines = append(lines, wrapText("Globs:   "+r.Globs, contentW)...)
 		}
-		lines = append(lines, fmt.Sprintf("Size:    %d B (expanded %d B / 24000 B)", r.SizeBytes, r.ExpandedBytes))
+		lines = append(lines, wrapText(fmt.Sprintf("Size:    %d B (expanded %d B / 24000 B)", r.SizeBytes, r.ExpandedBytes), contentW)...)
 	case it.subagent != nil:
 		a := it.subagent
 		lines = append(lines, fmt.Sprintf("Tokens: %d idle", a.IdleTokens))
 		if a.Model != "" {
-			lines = append(lines, "Model:  "+a.Model)
+			lines = append(lines, wrapText("Model:  "+a.Model, contentW)...)
 		}
 	}
 
 	if it.description != "" {
 		lines = append(lines, "", mutedStyle.Render("Description:"))
-		lines = append(lines, wrapText(it.description, innerWidth)...)
+		lines = append(lines, wrapText(it.description, contentW)...)
 	}
 
 	lines = append(lines, "", mutedStyle.Render("Path:"))
-	lines = append(lines, wrapText(shortPath(it.path), innerWidth)...)
+	lines = append(lines, wrapText(shortPath(it.path), contentW)...)
 
 	if len(it.issues) > 0 {
 		lines = append(lines, "", warnStyle.Render("Lint findings:"))
@@ -323,7 +348,7 @@ func (m *Model) renderDetailContent(innerWidth, rows int) string {
 			if iss.Severity == lint.SeverityError {
 				prefix = "✖"
 			}
-			lines = append(lines, wrapText(fmt.Sprintf("%s %s", prefix, iss.Message), innerWidth)...)
+			lines = append(lines, wrapText(fmt.Sprintf("%s %s", prefix, iss.Message), contentW)...)
 		}
 	}
 
@@ -335,29 +360,51 @@ func (m *Model) renderCompactSelected(width int) string {
 		return mutedStyle.Render("No item selected")
 	}
 	it := m.filtered[m.cursor]
-	return truncateText(fmt.Sprintf("%s [%s] %d tok · %s", it.name, it.source, it.idleTokens, it.path), maxInt(20, width))
+	plain := fmt.Sprintf("%s [%s] %d tok · %s", it.name, it.source, it.idleTokens, it.path)
+	return mutedStyle.Render(truncateText(plain, width))
 }
 
 func (m *Model) renderFooter(width int) string {
-	keys := strings.Join([]string{
-		keyHintStyle.Render("↑↓/jk") + " move",
-		keyHintStyle.Render("Space") + " toggle",
-		keyHintStyle.Render("d") + " remove",
-		keyHintStyle.Render("/") + " filter",
-		keyHintStyle.Render("s") + " scope",
-		keyHintStyle.Render("Tab/1-6") + " tab",
-		keyHintStyle.Render("r") + " refresh",
-		keyHintStyle.Render("q") + " quit",
-	}, "  ")
+	hints := []struct {
+		key  string
+		desc string
+	}{
+		{"↑↓/jk", "move"},
+		{"Space", "toggle"},
+		{"d", "remove"},
+		{"/", "filter"},
+		{"s", "scope"},
+		{"Tab/1-6", "tab"},
+		{"r", "refresh"},
+		{"q", "quit"},
+	}
+
+	var kept []string
+	curWidth := 0
+	for _, h := range hints {
+		part := keyHintStyle.Render(h.key) + " " + h.desc
+		pw := lipgloss.Width(part)
+		sep := 0
+		if len(kept) > 0 {
+			sep = 2
+		}
+		if curWidth+sep+pw > width {
+			break
+		}
+		kept = append(kept, part)
+		curWidth += sep + pw
+	}
+	keyBar := lipgloss.NewStyle().MaxWidth(width).Render(strings.Join(kept, "  "))
 
 	if m.statusMsg == "" {
-		return truncateText(keys, width)
+		return keyBar
 	}
-	status := activeIconStyle.Render(m.statusMsg)
+	plainMsg := truncateText(m.statusMsg, width)
+	status := activeIconStyle.Render(plainMsg)
 	if m.statusErr {
-		status = errStyle.Render(m.statusMsg)
+		status = errStyle.Render(plainMsg)
 	}
-	return status + "\n" + truncateText(keys, width)
+	return status + "\n" + keyBar
 }
 
 func plainIcon(it listItem, tab int) string {
@@ -408,25 +455,52 @@ func truncateText(s string, max int) string {
 	return string(runes[:max-1]) + "…"
 }
 
+// wrapText wraps words cleanly and hard-breaks long unbroken tokens (such as file paths)
+// so no line ever exceeds width columns.
 func wrapText(s string, width int) []string {
-	if width <= 8 {
-		return []string{s}
+	if width <= 4 {
+		return []string{truncateText(s, maxInt(1, width))}
 	}
 	words := strings.Fields(s)
 	if len(words) == 0 {
 		return nil
 	}
 	var lines []string
-	cur := words[0]
-	for _, w := range words[1:] {
+	cur := ""
+
+	pushLong := func(w string) {
+		runes := []rune(w)
+		for len(runes) > width {
+			lines = append(lines, string(runes[:width]))
+			runes = runes[width:]
+		}
+		cur = string(runes)
+	}
+
+	for _, w := range words {
+		if cur == "" {
+			if len([]rune(w)) > width {
+				pushLong(w)
+			} else {
+				cur = w
+			}
+			continue
+		}
 		if len([]rune(cur))+1+len([]rune(w)) <= width {
 			cur += " " + w
+			continue
+		}
+		lines = append(lines, cur)
+		cur = ""
+		if len([]rune(w)) > width {
+			pushLong(w)
 		} else {
-			lines = append(lines, cur)
 			cur = w
 		}
 	}
-	lines = append(lines, cur)
+	if cur != "" {
+		lines = append(lines, cur)
+	}
 	return lines
 }
 
@@ -438,4 +512,11 @@ func clipLines(lines []string, maxRows int) string {
 		lines = append(lines[:maxRows-1], mutedStyle.Render("…"))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
