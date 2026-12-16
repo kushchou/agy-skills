@@ -68,7 +68,7 @@ func (m *Model) renderHeader(width int) string {
 		}
 	}
 
-	lintBadge := activeIconStyle.Render("✔ lint clean")
+	lintBadge := okStyle.Render("✔ lint clean")
 	if errCount > 0 {
 		lintBadge = errStyle.Render(fmt.Sprintf("✖ %d err · %d warn", errCount, warnCount))
 	} else if warnCount > 0 {
@@ -112,7 +112,7 @@ func renderBudgetBar(label string, used, limit, barWidth int) string {
 		filled = 0
 	}
 
-	fillStyle := activeIconStyle
+	fillStyle := okStyle
 	if ratio >= 0.90 {
 		fillStyle = errStyle
 	} else if ratio >= 0.70 {
@@ -367,7 +367,7 @@ func (m *Model) renderFooter(width int) string {
 		return keyBar
 	}
 	plainMsg := truncateText(m.statusMsg, width)
-	status := activeIconStyle.Render(plainMsg)
+	status := okStyle.Render(plainMsg)
 	if m.statusErr {
 		status = errStyle.Render(plainMsg)
 	}

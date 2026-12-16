@@ -3,8 +3,10 @@ package tui
 import "github.com/charmbracelet/lipgloss"
 
 var (
-	colorAccent  = lipgloss.AdaptiveColor{Light: "#2F71E3", Dark: "#2F71E3"}
-	colorGreen   = lipgloss.AdaptiveColor{Light: "#15803D", Dark: "#4ADE80"}
+	colorAccent   = lipgloss.AdaptiveColor{Light: "#2F71E3", Dark: "#2F71E3"}
+	colorEnabled  = lipgloss.AdaptiveColor{Light: "#2A61C1", Dark: "#2A61C1"}
+	colorDisabled = lipgloss.AdaptiveColor{Light: "#DE5555", Dark: "#DE5555"}
+	colorGreen    = lipgloss.AdaptiveColor{Light: "#15803D", Dark: "#4ADE80"}
 	colorCyan    = lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#38BDF8"}
 	colorAmber   = lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#FBBF24"}
 	colorRed     = lipgloss.AdaptiveColor{Light: "#B91C1C", Dark: "#F87171"}
@@ -20,8 +22,12 @@ var (
 	mutedStyle = lipgloss.NewStyle().
 			Foreground(colorMuted)
 
-	activeIconStyle = lipgloss.NewStyle().
+	okStyle = lipgloss.NewStyle().
 			Foreground(colorGreen).
+			Bold(true)
+
+	activeIconStyle = lipgloss.NewStyle().
+			Foreground(colorEnabled).
 			Bold(true)
 
 	manualIconStyle = lipgloss.NewStyle().
@@ -29,7 +35,8 @@ var (
 			Bold(true)
 
 	disabledIconStyle = lipgloss.NewStyle().
-				Foreground(colorMuted)
+				Foreground(colorDisabled).
+				Bold(true)
 
 	warnStyle = lipgloss.NewStyle().
 			Foreground(colorAmber).
