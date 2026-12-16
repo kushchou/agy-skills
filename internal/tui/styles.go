@@ -4,7 +4,7 @@ import "github.com/charmbracelet/lipgloss"
 
 var (
 	colorAccent   = lipgloss.AdaptiveColor{Light: "#2F71E3", Dark: "#2F71E3"}
-	colorEnabled  = lipgloss.AdaptiveColor{Light: "#2A61C1", Dark: "#2A61C1"}
+	colorEnabled  = lipgloss.AdaptiveColor{Light: "#5FD787", Dark: "#5FD787"}
 	colorDisabled = lipgloss.AdaptiveColor{Light: "#DE5555", Dark: "#DE5555"}
 	colorGreen    = lipgloss.AdaptiveColor{Light: "#15803D", Dark: "#4ADE80"}
 	colorCyan    = lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#38BDF8"}
