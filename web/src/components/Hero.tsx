@@ -1,150 +1,213 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Copy, Check, Sparkles, ChevronRight, ArrowDown } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, Eye, EyeOff, ShieldCheck, Terminal } from 'lucide-react';
+
+type InstallMethodId = 'brew' | 'go' | 'curl';
+
+interface InstallMethod {
+  id: InstallMethodId;
+  label: string;
+  badge?: string;
+  command: string;
+  note: string;
+  dryRunCommand?: string;
+}
+
+const INSTALL_METHODS: InstallMethod[] = [
+  {
+    id: 'brew',
+    label: 'Homebrew',
+    badge: 'Recommended',
+    command: 'brew install kushchou/tap/agy-skills',
+    note: 'Signed macOS & Linux formula via GoReleaser. Easy upgrades via brew upgrade.',
+  },
+  {
+    id: 'go',
+    label: 'Go',
+    command: 'go install github.com/kushchou/agy-skills/cmd/agy-skills@latest',
+    note: 'Built directly from source and verified against proxy.golang.org & sum.golang.org.',
+  },
+  {
+    id: 'curl',
+    label: 'Verified Shell',
+    command: 'curl -fsSL https://agy-skills.sh/install.sh | bash',
+    dryRunCommand: 'curl -fsSL https://agy-skills.sh/install.sh | bash -s -- --dry-run',
+    note: 'Downloads tagged GitHub Release tarball and verifies SHA-256 against checksums.txt.',
+  },
+];
 
 export function Hero() {
-  const [activeTab, setActiveTab] = useState<'curl' | 'pip' | 'clone'>('curl');
-  const [copied, setCopied] = useState(false);
+  const [selectedId, setSelectedId] = useState<InstallMethodId>('brew');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [showScript, setShowScript] = useState(false);
+  const [scriptText, setScriptText] = useState<string | null>(null);
+  const [scriptLoading, setScriptLoading] = useState(false);
 
-  const commands = {
-    curl: 'curl -fsSL https://agy-skills.sh | sh',
-    pip: 'pip install agy-skills',
-    clone: 'git clone https://github.com/kush-chou/agy-skills.git && cd agy-skills && ./agy-skills.sh',
+  const active = INSTALL_METHODS.find((m) => m.id === selectedId) ?? INSTALL_METHODS[0];
+
+  const handleCopy = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+    } catch {
+      // Clipboard unavailable in restricted context
+    }
   };
 
-  const currentCommand = commands[activeTab];
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(currentCommand);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const toggleInspectScript = async () => {
+    const next = !showScript;
+    setShowScript(next);
+    if (next && scriptText === null) {
+      setScriptLoading(true);
+      try {
+        const res = await fetch('/api/install');
+        const txt = await res.text();
+        setScriptText(txt);
+      } catch {
+        setScriptText('# Could not load /api/install. View web/public/install.sh on GitHub.');
+      } finally {
+        setScriptLoading(false);
+      }
+    }
   };
 
   return (
-    <section className="relative overflow-hidden pt-12 pb-16 lg:pt-20 lg:pb-24">
-      {/* Background Glows */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-gradient-to-tr from-indigo-600/20 via-purple-600/20 to-pink-500/10 blur-[120px] rounded-full pointer-events-none" />
-      <div className="absolute -top-10 right-10 w-72 h-72 bg-blue-500/10 blur-[90px] rounded-full pointer-events-none" />
+    <section className="relative overflow-hidden border-b border-white/10">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 -top-24 mx-auto h-72 max-w-3xl rounded-full bg-[#2F71E3]/15 blur-3xl"
+      />
 
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 relative z-10 text-center">
-        {/* Release / Status Badge */}
-        <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-950/40 px-3.5 py-1.5 text-xs font-medium text-indigo-300 backdrop-blur-md mb-8">
-          <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Antigravity 2.0 & Gemini CLI Counterpart</span>
-          <span className="text-white/30">|</span>
-          <span className="text-slate-400">v0.1.0 Ready</span>
-          <ChevronRight className="h-3.5 w-3.5 text-indigo-400" />
+      <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+        <div className="mx-auto max-w-3xl text-center">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-xs text-slate-300">
+            <span className="h-2 w-2 rounded-full bg-[#5FD787]" />
+            Static Go binary · Zero .disabled/ moves · Mode 0600 config.json
+          </div>
+
+          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-5xl">
+            Audit Antigravity budgets &amp; customizations from your terminal.
+          </h1>
+
+          <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
+            Read-only discovery across workspace and global configs, separate 20k token gauges for{' '}
+            <span className="font-mono text-slate-200">Customizations</span> and{' '}
+            <span className="font-mono text-slate-200">Rules</span>, strict trigger/size linting,
+            and a fast Bubble Tea TUI.
+          </p>
         </div>
 
-        {/* Headline */}
-        <h1 className="mx-auto max-w-4xl text-4xl font-extrabold tracking-tight text-white sm:text-6xl lg:text-7xl font-sans">
-          The Package & Context Manager for{' '}
-          <span className="bg-gradient-to-r from-indigo-400 via-purple-300 to-pink-400 bg-clip-text text-transparent">
-            AI Coding Agents
-          </span>
-        </h1>
-
-        {/* Subhead */}
-        <p className="mx-auto mt-6 max-w-2xl text-base sm:text-lg text-slate-300 font-normal leading-relaxed">
-          High-velocity, non-destructive discovery and activation of agent skills, behavioral rules, subagents, and Model Context Protocol (MCP) servers with strict token budget metering.
-        </p>
-
-        {/* Install Box */}
-        <div className="mx-auto mt-10 max-w-2xl">
-          <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-2 shadow-2xl shadow-indigo-950/50 backdrop-blur-xl">
-            {/* Tabs */}
-            <div className="flex items-center justify-between border-b border-white/10 px-3 pb-2 text-xs font-mono">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setActiveTab('curl')}
-                  className={`px-3 py-1.5 rounded-lg transition ${
-                    activeTab === 'curl'
-                      ? 'bg-indigo-600/30 text-indigo-300 font-semibold border border-indigo-500/40'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  curl installer
-                </button>
-                <button
-                  onClick={() => setActiveTab('pip')}
-                  className={`px-3 py-1.5 rounded-lg transition ${
-                    activeTab === 'pip'
-                      ? 'bg-indigo-600/30 text-indigo-300 font-semibold border border-indigo-500/40'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  pip
-                </button>
-                <button
-                  onClick={() => setActiveTab('clone')}
-                  className={`px-3 py-1.5 rounded-lg transition ${
-                    activeTab === 'clone'
-                      ? 'bg-indigo-600/30 text-indigo-300 font-semibold border border-indigo-500/40'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  git source
-                </button>
-              </div>
-              <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
-                <Sparkles className="h-3 w-3 text-amber-400" />
-                <span>Zero config</span>
-              </div>
+        <div className="mx-auto mt-10 max-w-2xl rounded-xl border border-white/10 bg-[#0E121A] p-4 shadow-2xl shadow-black/50 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Install method">
+              {INSTALL_METHODS.map((method) => {
+                const isSelected = method.id === selectedId;
+                return (
+                  <button
+                    key={method.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setSelectedId(method.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                      isSelected
+                        ? 'bg-[#2F71E3] text-white'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                    }`}
+                  >
+                    {method.label}
+                    {method.badge && (
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          isSelected ? 'bg-white/20 text-white' : 'bg-white/10 text-slate-300'
+                        }`}
+                      >
+                        {method.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Command & Copy */}
-            <div className="flex items-center justify-between gap-4 p-4 font-mono text-sm sm:text-base">
-              <div className="flex items-center gap-3 overflow-x-auto text-left text-slate-100 select-all scrollbar-none">
-                <span className="text-pink-400 font-bold">$</span>
-                <span className="whitespace-nowrap">{currentCommand}</span>
-              </div>
+            <button
+              type="button"
+              onClick={toggleInspectScript}
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-[#2F71E3]/60 hover:text-white"
+            >
+              {showScript ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {showScript ? 'Hide install.sh' : 'Inspect install.sh'}
+            </button>
+          </div>
 
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#07090E] px-3.5 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Terminal className="h-4 w-4 shrink-0 text-[#2F71E3]" />
+              <code className="overflow-x-auto whitespace-nowrap font-mono text-xs text-slate-100 sm:text-sm">
+                {active.command}
+              </code>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleCopy(active.command, 'primary')}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-300 transition hover:border-white/20 hover:text-white"
+              aria-label="Copy install command"
+            >
+              {copiedKey === 'primary' ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#5FD787]" />
+                  <span className="text-[#5FD787]">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {active.dryRunCommand && (
+            <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-white/5 bg-[#07090E]/70 px-3.5 py-2">
+              <div className="min-w-0 font-mono text-[11px] text-slate-400">
+                <span className="mr-2 text-[#5FD787]">dry-run:</span>
+                <span className="break-all text-slate-300">{active.dryRunCommand}</span>
+              </div>
               <button
-                onClick={handleCopy}
-                className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 px-4 py-2 font-medium text-white shadow-md shadow-indigo-500/25 hover:from-indigo-400 hover:to-purple-500 transition cursor-pointer flex-shrink-0"
+                type="button"
+                onClick={() => handleCopy(active.dryRunCommand ?? '', 'dryrun')}
+                className="shrink-0 rounded px-2 py-0.5 font-mono text-[11px] text-slate-400 transition hover:bg-white/5 hover:text-white"
               >
-                {copied ? (
-                  <>
-                    <Check className="h-4 w-4 text-emerald-200" />
-                    <span className="text-xs">Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4" />
-                    <span className="text-xs">Copy</span>
-                  </>
-                )}
+                {copiedKey === 'dryrun' ? 'Copied' : 'Copy'}
               </button>
             </div>
-          </div>
+          )}
 
-          {/* Quick Info Points */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-400 font-mono">
-            <span className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              macOS & Linux support
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
-              Python 3.9+ runtime
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-purple-400" />
-              100% Non-destructive
-            </span>
-          </div>
-        </div>
+          <p className="mt-3 flex items-center gap-2 text-xs text-slate-400">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-[#5FD787]" />
+            <span>{active.note}</span>
+          </p>
 
-        {/* Scroll down prompt */}
-        <div className="mt-12 flex justify-center">
-          <a
-            href="#tui-demo"
-            className="group flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-slate-400 hover:text-white transition"
-          >
-            <span>Try the interactive TUI simulator</span>
-            <ArrowDown className="h-3.5 w-3.5 group-hover:translate-y-1 transition" />
-          </a>
+          {showScript && (
+            <div className="mt-3 rounded-lg border border-white/10 bg-[#07090E]">
+              <div className="flex items-center justify-between border-b border-white/10 px-3 py-2 font-mono text-[11px] text-slate-400">
+                <span>https://agy-skills.sh/install.sh</span>
+                <a
+                  href="/install.sh"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#2F71E3] hover:underline"
+                >
+                  Open raw
+                </a>
+              </div>
+              <pre className="max-h-72 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-slate-300">
+                {scriptLoading ? 'Loading install.sh...' : scriptText}
+              </pre>
+            </div>
+          )}
         </div>
       </div>
     </section>

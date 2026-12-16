@@ -13,33 +13,33 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'agy-skills — Context & Skills Manager for Antigravity & AI Coding Agents',
+  title: 'agy-skills — Antigravity Customizations Manager & Budget Auditor',
   description:
-    'Keyboard-first package manager for Google Antigravity & Gemini CLI. Atomic discovery and activation of Skills, Rules, Subagents, Plugins, and MCP Servers.',
+    'Single static Go binary for Google Antigravity: read-only discovery, separate 20k token budgets for Customizations and Rules, strict linter, and Bubble Tea 2-pane TUI.',
   keywords: [
     'antigravity',
+    'agy-skills',
     'skills',
-    'ai coding agents',
-    'gemini cli',
-    'context manager',
-    'mcp',
-    'model context protocol',
-    'superpowers',
+    'rules',
+    'plugins',
+    'bubbletea',
+    'go cli',
+    'context budget',
   ],
   authors: [{ name: 'Kushagra Choudhary' }],
   openGraph: {
-    title: 'agy-skills — Context & Skills Manager for Antigravity & AI Coding Agents',
+    title: 'agy-skills — Antigravity Customizations Manager & Budget Auditor',
     description:
-      'Turnkey install community superpowers and manage context budgets with zero context bleed.',
+      'Read-only customization discovery, separate 20k budgets, strict linter, and Bubble Tea TUI for Google Antigravity.',
     url: 'https://agy-skills.sh',
     siteName: 'agy-skills',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'agy-skills.sh — Antigravity Context & Skills Manager',
+    title: 'agy-skills — Antigravity Customizations Manager',
     description:
-      'Turnkey install community superpowers and manage context budgets with zero context bleed.',
+      'Single Go binary for auditing Antigravity skills, rules, plugins, and 20k token budgets.',
   },
 };
 
@@ -50,7 +50,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} dark scroll-smooth`}>
-      <body className="min-h-screen bg-[#07080d] text-slate-100 font-sans antialiased">
+      <body className="min-h-screen bg-[#090B10] text-slate-100 font-sans antialiased">
         {children}
       </body>
     </html>

@@ -1,280 +1,397 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { INITIAL_TUI_ITEMS, TuiItem } from '../data/tuiData';
-import { Search, Terminal, Sliders, CheckSquare, Square, Info, ShieldCheck, Zap } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { INITIAL_TUI_ITEMS, ScopeKind, TuiItem, TuiTab } from '@/data/tuiData';
+import { RotateCcw, Search } from 'lucide-react';
 
-const TOKEN_BUDGET = 20000;
+const TABS: { id: TuiTab; num: string; label: string }[] = [
+  { id: 'plugins', num: '1', label: 'Plugins' },
+  { id: 'rules', num: '2', label: 'Rules' },
+  { id: 'skills', num: '3', label: 'Skills' },
+  { id: 'agents', num: '4', label: 'Agents' },
+];
+
+const SCOPE_ORDER: ('all' | ScopeKind)[] = ['all', 'workspace', 'global'];
+const BUDGET_LIMIT = 20000;
+
+function BudgetBar({ label, used, limit }: { label: string; used: number; limit: number }) {
+  const ratio = Math.min(1, used / limit);
+  const pct = ((used / limit) * 100).toFixed(1);
+  const barColor =
+    ratio >= 0.9 ? 'bg-[#DE5555]' : ratio >= 0.7 ? 'bg-amber-400' : 'bg-[#5FD787]';
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 font-mono text-xs">
+      <span className="w-28 text-slate-300">{label}</span>
+      <div className="h-2.5 w-36 overflow-hidden rounded-sm bg-white/10 sm:w-44">
+        <div
+          className={`h-full transition-all duration-300 ${barColor}`}
+          style={{ width: `${Math.max(ratio > 0 ? 2 : 0, ratio * 100)}%` }}
+        />
+      </div>
+      <span className="text-slate-300">
+        {used.toLocaleString()} / {limit.toLocaleString()}{' '}
+        <span className="text-slate-500">({pct}%)</span>
+      </span>
+    </div>
+  );
+}
 
 export function TuiEmulator() {
   const [items, setItems] = useState<TuiItem[]>(INITIAL_TUI_ITEMS);
-  const [currentTab, setCurrentTab] = useState<'skill' | 'rule' | 'subagent' | 'plugin' | 'mcp'>('skill');
-  const [selectedId, setSelectedId] = useState<string>('s-superpowers');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<TuiTab>('plugins');
+  const [scopeIdx, setScopeIdx] = useState(0);
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string>('plugin:vercel-plugin');
+  const [statusToast, setStatusToast] = useState<string>(
+    'Click any row or press Space to toggle enabled state in config.json'
+  );
 
-  // Calculate dynamic token meter
-  const activeTokens = useMemo(() => {
-    return items.reduce((acc, item) => (item.active ? acc + item.tokens : acc), 0);
+  const scopeFilter = SCOPE_ORDER[scopeIdx];
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((it) => {
+      if (it.tab !== activeTab) return false;
+      if (scopeFilter !== 'all' && it.scope !== scopeFilter) return false;
+      if (!q) return true;
+      return (
+        it.name.toLowerCase().includes(q) ||
+        it.displayName.toLowerCase().includes(q) ||
+        it.description.toLowerCase().includes(q)
+      );
+    });
+  }, [items, activeTab, scopeFilter, query]);
+
+  const selected: TuiItem | undefined =
+    filtered.find((it) => it.id === selectedId) ?? filtered[0];
+
+  const budgets = useMemo(() => {
+    let customUsed = 0;
+    let rulesUsed = 0;
+    let warnings = 0;
+    for (const it of items) {
+      if (it.lintWarning) warnings++;
+      if (!it.enabled) continue;
+      if (it.budgetTarget === 'rules') {
+        rulesUsed += it.idleTokens;
+      } else {
+        customUsed += it.idleTokens;
+      }
+    }
+    return { customUsed, rulesUsed, warnings };
   }, [items]);
 
-  const tokenPercent = Math.min(100, (activeTokens / TOKEN_BUDGET) * 100);
-
-  // Filter items by current tab and search query
-  const filteredItems = useMemo(() => {
-    return items.filter(
-      (item) =>
-        item.type === currentTab &&
-        (item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          item.description.toLowerCase().includes(searchQuery.toLowerCase()))
+  const switchTab = (tab: TuiTab) => {
+    setActiveTab(tab);
+    const first = items.find(
+      (it) => it.tab === tab && (scopeFilter === 'all' || it.scope === scopeFilter)
     );
-  }, [items, currentTab, searchQuery]);
-
-  // Selected item details
-  const selectedItem = useMemo(() => {
-    return items.find((i) => i.id === selectedId) || filteredItems[0] || items[0];
-  }, [items, selectedId, filteredItems]);
-
-  const toggleItem = (id: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, active: !item.active } : item))
-    );
+    if (first) setSelectedId(first.id);
   };
 
-  const getMeterColor = (pct: number) => {
-    if (pct < 30) return 'bg-emerald-500';
-    if (pct < 70) return 'bg-indigo-500';
-    if (pct < 85) return 'bg-amber-500';
-    return 'bg-rose-500';
+  const toggleItem = (target: TuiItem) => {
+    const nextEnabled = !target.enabled;
+    setItems((prev) =>
+      prev.map((it) => (it.id === target.id ? { ...it, enabled: nextEnabled } : it))
+    );
+    const verb = nextEnabled ? 'Enabled' : 'Disabled';
+    const via = target.tab === 'plugins' ? ' (via agy plugin)' : ' in config.json';
+    setStatusToast(`${verb} ${target.name}${via}`);
+  };
+
+  const resetDemo = () => {
+    setItems(INITIAL_TUI_ITEMS);
+    setActiveTab('plugins');
+    setScopeIdx(0);
+    setQuery('');
+    setSelectedId('plugin:vercel-plugin');
+    setStatusToast('Reset interactive preview');
   };
 
   return (
-    <section id="tui-demo" className="py-16 sm:py-24 border-t border-white/5 relative">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Section Heading */}
-        <div className="text-center max-w-3xl mx-auto mb-12">
-          <div className="inline-flex items-center gap-2 rounded-full border border-purple-500/30 bg-purple-950/30 px-3 py-1 text-xs font-mono font-medium text-purple-300 mb-4">
-            <Sliders className="h-3.5 w-3.5 text-purple-400" />
-            <span>Interactive Terminal Simulation</span>
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white font-sans">
-            The Split-View Context Cockpit
+    <section id="preview" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+            Interactive 2-Pane TUI Preview
           </h2>
-          <p className="mt-3 text-slate-400 text-sm sm:text-base">
-            Click tabs and toggle items below to experience the real-time token budget governor in action.
+          <p className="mt-1 text-sm text-slate-400">
+            Four focused tabs (<span className="font-mono text-slate-300">Plugins</span>,{' '}
+            <span className="font-mono text-slate-300">Rules</span>,{' '}
+            <span className="font-mono text-slate-300">Skills</span>,{' '}
+            <span className="font-mono text-slate-300">Agents</span>). Plugin skills stay inside
+            their parent bundle; manual skills cost <span className="font-mono text-slate-300">0</span>{' '}
+            idle tokens.
           </p>
         </div>
 
-        {/* TUI Window Frame */}
-        <div className="rounded-2xl border border-white/15 bg-[#0b0d14] shadow-2xl shadow-indigo-950/60 overflow-hidden font-mono">
-          {/* Window Header */}
-          <div className="flex items-center justify-between border-b border-white/10 bg-slate-900/90 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex gap-1.5">
-                <span className="h-3 w-3 rounded-full bg-rose-500/80 inline-block" />
-                <span className="h-3 w-3 rounded-full bg-amber-500/80 inline-block" />
-                <span className="h-3 w-3 rounded-full bg-emerald-500/80 inline-block" />
-              </div>
-              <span className="ml-3 text-xs font-semibold text-slate-300 flex items-center gap-2">
-                <Terminal className="h-3.5 w-3.5 text-indigo-400" />
-                agy-skills v0.1.0 — Antigravity Context Governor
-              </span>
-            </div>
+        <button
+          type="button"
+          onClick={resetDemo}
+          className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300 transition hover:border-white/20 hover:text-white"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Reset state
+        </button>
+      </div>
 
-            {/* Token Budget Gauge */}
-            <div className="hidden sm:flex items-center gap-3">
-              <span className="text-[11px] text-slate-400">Context Budget:</span>
-              <div className="w-36 h-2 bg-slate-800 rounded-full overflow-hidden border border-white/10">
-                <div
-                  className={`h-full ${getMeterColor(tokenPercent)} transition-all duration-300`}
-                  style={{ width: `${tokenPercent}%` }}
-                />
-              </div>
-              <span className="text-xs font-semibold text-indigo-300">
-                {activeTokens.toLocaleString()} / {TOKEN_BUDGET.toLocaleString()}t ({tokenPercent.toFixed(1)}%)
-              </span>
-            </div>
+      <div className="overflow-hidden rounded-xl border border-white/15 bg-[#0B0E14] shadow-2xl shadow-black/60">
+        {/* Window title bar */}
+        <div className="flex items-center justify-between border-b border-white/10 bg-[#10141D] px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <span className="h-3 w-3 rounded-full bg-[#DE5555]/80" />
+            <span className="h-3 w-3 rounded-full bg-amber-400/80" />
+            <span className="h-3 w-3 rounded-full bg-[#5FD787]/80" />
+            <span className="ml-2 font-mono text-xs text-slate-400">agy-skills — ~/workspace</span>
+          </div>
+          <span className="font-mono text-[11px] text-amber-400">
+            ! {budgets.warnings} warn
+          </span>
+        </div>
+
+        {/* TUI Header + Dual 20k Budget Bars */}
+        <div className="space-y-2 border-b border-white/10 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+            <span>
+              <span className="font-bold text-[#2F71E3]">agy-skills</span>
+              <span className="text-slate-500"> · agy-skills.sh</span>
+            </span>
+            <span className="text-slate-400">
+              {items.filter((i) => i.tab === 'plugins' && i.enabled).length} plugins ·{' '}
+              {items.filter((i) => i.tab === 'rules' && i.enabled).length} rules ·{' '}
+              {items.filter((i) => i.tab === 'skills' && i.enabled).length} skills (
+              {items.filter((i) => i.tab === 'skills' && i.manual).length} manual)
+            </span>
           </div>
 
-          {/* Subheader / Tabs bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-b border-white/10 bg-black/40 px-4 py-2.5">
-            {/* Tabs */}
-            <div className="flex items-center gap-1.5 overflow-x-auto text-xs scrollbar-none">
-              {(
-                [
-                  { key: 'skill', label: '[1] Skills' },
-                  { key: 'rule', label: '[2] Rules' },
-                  { key: 'subagent', label: '[3] Subagents' },
-                  { key: 'plugin', label: '[4] Plugins' },
-                  { key: 'mcp', label: '[5] MCP Servers' },
-                ] as const
-              ).map((tab) => (
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+            <BudgetBar label="Customizations" used={budgets.customUsed} limit={BUDGET_LIMIT} />
+            <BudgetBar label="Rules" used={budgets.rulesUsed} limit={BUDGET_LIMIT} />
+          </div>
+        </div>
+
+        {/* Tab Bar + Filter */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0D1118] px-4 py-2">
+          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="TUI tabs">
+            {TABS.map((t) => {
+              const isActive = t.id === activeTab;
+              return (
                 <button
-                  key={tab.key}
-                  onClick={() => {
-                    setCurrentTab(tab.key);
-                    const first = items.find((i) => i.type === tab.key);
-                    if (first) setSelectedId(first.id);
-                  }}
-                  className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
-                    currentTab === tab.key
-                      ? 'bg-indigo-600 text-white font-bold shadow-sm shadow-indigo-500/30'
-                      : 'text-slate-400 hover:text-white hover:bg-white/5'
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => switchTab(t.id)}
+                  className={`rounded px-2.5 py-1 font-mono text-xs transition ${
+                    isActive
+                      ? 'bg-[#2F71E3] font-semibold text-white'
+                      : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
                   }`}
                 >
-                  {tab.label}
+                  {t.num}:{t.label}
                 </button>
-              ))}
-            </div>
-
-            {/* Filter Input */}
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="/ to filter..."
-                className="w-full sm:w-48 bg-slate-900/80 border border-white/10 rounded-lg pl-8 pr-3 py-1 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500/60"
-              />
-            </div>
+              );
+            })}
           </div>
 
-          {/* Main Split Body */}
-          <div className="grid grid-cols-1 md:grid-cols-12 min-h-[380px]">
-            {/* Left Pane: Items List */}
-            <div className="md:col-span-7 border-b md:border-b-0 md:border-r border-white/10 p-2 space-y-1 overflow-y-auto max-h-[460px]">
-              {filteredItems.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500">
-                  No items match query "{searchQuery}"
-                </div>
-              ) : (
-                filteredItems.map((item) => {
-                  const isSelected = item.id === selectedItem?.id;
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => setSelectedId(item.id)}
-                      className={`group flex items-center justify-between p-2.5 rounded-lg text-xs cursor-pointer transition ${
-                        isSelected
-                          ? 'bg-indigo-950/60 border border-indigo-500/40 text-white shadow-sm'
-                          : 'hover:bg-white/5 border border-transparent text-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 overflow-hidden">
-                        <button
-                          onClick={(e) => toggleItem(item.id, e)}
-                          className="text-slate-400 hover:text-white transition cursor-pointer flex-shrink-0"
-                          title="Toggle active"
-                        >
-                          {item.active ? (
-                            <CheckSquare className="h-4 w-4 text-emerald-400" />
-                          ) : (
-                            <Square className="h-4 w-4 text-slate-600" />
-                          )}
-                        </button>
-                        <span className="font-semibold truncate text-white">{item.name}</span>
-                        <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-400 uppercase">
-                          {item.badge}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-3 flex-shrink-0 text-[11px]">
-                        <span className="text-indigo-300 font-medium">~{item.tokens}t</span>
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            item.active ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-slate-600'
-                          }`}
-                        />
-                      </div>
-                    </div>
-                  );
-                })
-              )}
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filter (/)"
+                className="w-36 rounded border border-white/10 bg-[#07090E] py-1 pl-7 pr-2 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#2F71E3] focus:outline-none sm:w-44"
+              />
             </div>
+            <button
+              type="button"
+              onClick={() => setScopeIdx((prev) => (prev + 1) % SCOPE_ORDER.length)}
+              className="rounded border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-xs text-slate-300 transition hover:border-[#2F71E3]/60"
+            >
+              Scope: {scopeFilter}
+            </button>
+          </div>
+        </div>
 
-            {/* Right Pane: Item Inspector */}
-            <div className="md:col-span-5 p-4 sm:p-6 bg-slate-950/40 flex flex-col justify-between">
-              {selectedItem ? (
-                <div className="space-y-4">
-                  {/* Top Bar of Inspector */}
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-400">
-                        {selectedItem.type.toUpperCase()} INSPECTOR
-                      </span>
-                      <h3 className="text-lg font-bold text-white mt-0.5">{selectedItem.name}</h3>
-                    </div>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        selectedItem.active
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : 'bg-slate-800 text-slate-400 border border-slate-700'
-                      }`}
-                    >
-                      {selectedItem.active ? 'ACTIVE' : 'DISABLED'}
-                    </span>
-                  </div>
-
-                  {/* Metadata Fields */}
-                  <div className="space-y-2 rounded-xl bg-white/5 p-3.5 border border-white/5 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Scope:</span>
-                      <span className="text-slate-200 font-semibold">{selectedItem.badge}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Context Cost:</span>
-                      <span className="text-indigo-300 font-semibold">~{selectedItem.tokens} tokens</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Schema Linter:</span>
-                      <span className="text-emerald-400 flex items-center gap-1 font-semibold">
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        {selectedItem.statusText || '✔ validated'}
-                      </span>
-                    </div>
-                    <div className="pt-1 border-t border-white/5 text-[11px] text-slate-400 break-all">
-                      <span className="text-slate-500">Target:</span> {selectedItem.path}
-                    </div>
-                  </div>
-
-                  {/* Description Box */}
-                  <div>
-                    <h4 className="text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1.5 flex items-center gap-1.5">
-                      <Info className="h-3 w-3 text-indigo-400" /> Description & Capabilities
-                    </h4>
-                    <p className="text-xs text-slate-300 leading-relaxed bg-black/30 p-3 rounded-lg border border-white/5 font-sans">
-                      {selectedItem.description}
-                    </p>
-                  </div>
-
-                  {/* Toggle Action Button */}
-                  <div className="pt-2">
-                    <button
-                      onClick={() => toggleItem(selectedItem.id)}
-                      className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
-                        selectedItem.active
-                          ? 'bg-rose-500/10 border border-rose-500/30 text-rose-300 hover:bg-rose-500/20'
-                          : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
-                      }`}
-                    >
-                      <Zap className="h-3.5 w-3.5" />
-                      {selectedItem.active ? 'Disable in Workspace' : 'Enable in Workspace'}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-xs text-slate-500">Select an item to view metadata</div>
-              )}
-
-              {/* Status bar prompt */}
-              <div className="mt-6 pt-3 border-t border-white/10 text-[10px] text-slate-400 flex items-center justify-between">
-                <span>[1-5] Tabs</span>
-                <span>[Space] Toggle</span>
-                <span>[/] Search</span>
-                <span>[q] Exit</span>
+        {/* 2-Pane Split */}
+        <div className="grid grid-cols-1 gap-3 p-3 md:grid-cols-12">
+          {/* Left List Pane */}
+          <div className="rounded-lg border border-[#2F71E3] bg-[#080A0F] p-2 md:col-span-5">
+            {filtered.length === 0 ? (
+              <div className="p-4 font-mono text-xs text-slate-500">
+                No matching items in this scope/filter.
               </div>
-            </div>
+            ) : (
+              <ul className="space-y-0.5 font-mono text-xs">
+                {filtered.map((it) => {
+                  const isSelected = selected?.id === it.id;
+                  const dotColor = !it.enabled
+                    ? 'text-[#DE5555]'
+                    : it.manual
+                      ? 'text-sky-400'
+                      : 'text-[#5FD787]';
+                  const dotChar = !it.enabled ? '○' : it.manual ? '◐' : '●';
+
+                  return (
+                    <li key={it.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(it.id)}
+                        className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left transition ${
+                          isSelected
+                            ? 'bg-[#1D2D44] font-semibold text-white'
+                            : 'text-slate-300 hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className={dotColor}>{dotChar}</span>
+                          <span className="text-slate-500">
+                            {it.kindTag}
+                            {it.lintWarning ? '!' : ''}
+                          </span>
+                          <span className="truncate">{it.name}</span>
+                        </span>
+                        <span className="ml-2 shrink-0 text-slate-400">{it.idleTokens} tok</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {/* Right Inspector Pane */}
+          <div className="flex flex-col justify-between rounded-lg border border-white/15 bg-[#080A0F] p-3.5 font-mono text-xs md:col-span-7">
+            {selected ? (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <span className="text-sm font-bold text-[#2F71E3]">{selected.displayName}</span>
+                    <span className="ml-2 text-slate-500">({selected.tab.slice(0, -1)})</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleItem(selected)}
+                    className={`rounded border px-2.5 py-1 text-[11px] font-medium transition ${
+                      selected.enabled
+                        ? 'border-[#DE5555]/40 bg-[#DE5555]/10 text-[#DE5555] hover:bg-[#DE5555]/20'
+                        : 'border-[#5FD787]/40 bg-[#5FD787]/10 text-[#5FD787] hover:bg-[#5FD787]/20'
+                    }`}
+                  >
+                    {selected.enabled ? 'Space: Disable' : 'Space: Enable'}
+                  </button>
+                </div>
+
+                <div className="text-slate-300">
+                  State:{' '}
+                  <span className={selected.enabled ? 'font-bold text-[#5FD787]' : 'font-bold text-[#DE5555]'}>
+                    {selected.enabled ? 'active' : 'disabled'}
+                  </span>{' '}
+                  <span className="text-slate-500">·</span> Source: {selected.source}
+                </div>
+
+                {selected.tab === 'plugins' && (
+                  <>
+                    <div className="text-slate-300">
+                      Ver: {selected.version ?? '-'} · Idle: {selected.idleTokens} tok
+                    </div>
+                    <div className="text-slate-300">Bundle: {selected.bundleSummary}</div>
+                    {selected.mcpServers && selected.mcpServers.length > 0 && (
+                      <div className="text-slate-300">MCP: {selected.mcpServers.join(', ')}</div>
+                    )}
+                    {selected.bundledSkills && selected.bundledSkills.length > 0 && (
+                      <div className="pt-1">
+                        <div className="text-slate-500">Bundled skills (toggle parent plugin):</div>
+                        <ul className="mt-1 space-y-0.5 text-slate-300">
+                          {selected.bundledSkills.map((sk) => (
+                            <li key={sk.name}>
+                              • {sk.name} <span className="text-slate-500">({sk.tokens} tok)</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {selected.tab === 'skills' && (
+                  <>
+                    <div className="text-slate-300">Mode: {selected.mode}</div>
+                    <div className="text-slate-300">
+                      Tokens: {selected.idleTokens} idle · {selected.bodyTokens} body ({selected.lines}{' '}
+                      lines, {selected.sizeBytes} B)
+                    </div>
+                  </>
+                )}
+
+                {selected.tab === 'rules' && (
+                  <>
+                    <div className="text-slate-300">
+                      Trigger: {selected.mode} · Idle: {selected.idleTokens} tok
+                    </div>
+                    <div className="text-slate-300">
+                      Size: {selected.sizeBytes} B (expanded {selected.expandedBytes} B / 24000 B)
+                    </div>
+                  </>
+                )}
+
+                {selected.tab === 'agents' && (
+                  <div className="text-slate-300">Tokens: {selected.idleTokens} idle</div>
+                )}
+
+                <div className="pt-1">
+                  <div className="text-slate-500">Description:</div>
+                  <p className="mt-0.5 leading-relaxed text-slate-300">{selected.description}</p>
+                </div>
+
+                <div>
+                  <div className="text-slate-500">Path:</div>
+                  <div className="mt-0.5 break-all text-slate-400">{selected.path}</div>
+                </div>
+
+                {selected.lintWarning && (
+                  <div className="rounded border border-amber-400/30 bg-amber-400/10 px-2.5 py-1.5 text-amber-300">
+                    ! {selected.lintWarning}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="text-slate-500">Select an item from the left pane.</div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="border-t border-white/10 bg-[#0D1118] px-4 py-2 font-mono text-[11px]">
+          <div className="text-[#5FD787]">{statusToast}</div>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-slate-400">
+            <span>
+              <strong className="text-[#2F71E3]">↑↓/jk</strong> move
+            </span>
+            <span>
+              <strong className="text-[#2F71E3]">Space</strong> toggle
+            </span>
+            <span>
+              <strong className="text-[#2F71E3]">d</strong> remove
+            </span>
+            <span>
+              <strong className="text-[#2F71E3]">/</strong> filter
+            </span>
+            <span>
+              <strong className="text-[#2F71E3]">s</strong> scope
+            </span>
+            <span>
+              <strong className="text-[#2F71E3]">Tab/1-4</strong> tab
+            </span>
+            <span>
+              <strong className="text-[#2F71E3]">r</strong> refresh
+            </span>
+            <span>
+              <strong className="text-[#2F71E3]">q</strong> quit
+            </span>
           </div>
         </div>
       </div>
