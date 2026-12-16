@@ -87,7 +87,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "remove":
 		return cmdRemove(reg, subArgs, opts.jsonOut, stdout, stderr)
 	case "lint":
-		return cmdLint(reg, opts.jsonOut, stdout)
+		return cmdLint(reg, subArgs, opts.jsonOut, stdout, stderr)
 	case "help":
 		printUsage(stdout)
 		return 0
@@ -251,21 +251,6 @@ func cmdList(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 				Mode:       skillModeLabel(s),
 				IdleTokens: s.IdleTokens,
 			})
-		}
-		for _, p := range reg.Plugins {
-			if !matchScope(p.Scope) {
-				continue
-			}
-			for _, s := range p.Skills {
-				rows = append(rows, row{
-					Kind:       "skill",
-					Name:       s.Name,
-					State:      stateLabel(s.Enabled, false),
-					Location:   "plugin:" + p.ID,
-					Mode:       skillModeLabel(s),
-					IdleTokens: s.IdleTokens,
-				})
-			}
 		}
 	}
 
@@ -611,8 +596,15 @@ func cmdRemove(reg *discover.Registry, args []string, jsonOut bool, stdout, stde
 	return 0
 }
 
-func cmdLint(reg *discover.Registry, jsonOut bool, stdout io.Writer) int {
-	issues := lint.Lint(reg)
+func cmdLint(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("lint", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	includePlugins := fs.Bool("include-plugins", false, "Include bundled plugin skills and rules in lint output")
+	if err := fs.Parse(reorderFlags(args, map[string]bool{})); err != nil {
+		return 2
+	}
+
+	issues := lint.LintWithOptions(reg, lint.Options{IncludePluginComponents: *includePlugins})
 	errCount, warnCount := countIssues(issues)
 
 	if jsonOut {

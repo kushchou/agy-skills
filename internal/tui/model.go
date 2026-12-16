@@ -15,22 +15,18 @@ import (
 )
 
 const (
-	tabAll = iota
-	tabSkills
-	tabPlugins
+	tabPlugins = iota
 	tabRules
+	tabSkills
 	tabAgents
-	tabLint
 	tabCount
 )
 
 var tabLabels = [tabCount]string{
-	"All",
-	"Skills",
 	"Plugins",
 	"Rules",
+	"Skills",
 	"Agents",
-	"Lint",
 }
 
 var scopeCycle = []string{"all", "workspace", "global"}
@@ -61,7 +57,6 @@ type listItem struct {
 	plugin   *discover.Plugin
 	rule     *discover.Rule
 	subagent *discover.Subagent
-	issue    *lint.Issue
 }
 
 // Model holds Bubble Tea state for the 2-pane customization manager.
@@ -93,7 +88,7 @@ type Model struct {
 // NewModel constructs a Model from an initial discovered Registry.
 func NewModel(reg *discover.Registry) *Model {
 	ti := textinput.New()
-	ti.Placeholder = "filter by name, plugin, or description..."
+	ti.Placeholder = "filter by name, source, or description..."
 	ti.CharLimit = 120
 	ti.Width = 40
 
@@ -245,7 +240,7 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.activeTab = (m.activeTab - 1 + tabCount) % tabCount
 		m.applyFilter()
 
-	case "1", "2", "3", "4", "5", "6":
+	case "1", "2", "3", "4":
 		idx := int(msg.String()[0] - '1')
 		if idx >= 0 && idx < tabCount {
 			m.activeTab = idx
@@ -320,11 +315,7 @@ func (m *Model) promptRemoveSelected() {
 	}
 	it := m.filtered[m.cursor]
 	if !it.removable {
-		if it.pluginOwner != "" {
-			m.setStatus(fmt.Sprintf("%s belongs to plugin %s; remove the plugin instead", it.name, it.pluginOwner), true)
-		} else {
-			m.setStatus("Item cannot be removed from this view", true)
-		}
+		m.setStatus("Item cannot be removed from this view", true)
 		return
 	}
 	cp := it
@@ -361,6 +352,58 @@ func (m *Model) rebuildFromRegistry() {
 
 	var items []listItem
 	if m.reg != nil {
+		for i := range m.reg.Plugins {
+			p := m.reg.Plugins[i]
+			items = append(items, listItem{
+				id:          fmt.Sprintf("plugin:%s:%s", p.Scope, p.ID),
+				kind:        discover.KindPlugin,
+				name:        p.ID,
+				displayName: p.DisplayName,
+				scope:       p.Scope,
+				source:      string(p.Scope),
+				path:        p.Path,
+				description: p.Description,
+				mode:        "plugin",
+				enabled:     p.Enabled,
+				toggleable:  true,
+				removable:   true,
+				idleTokens:  p.IdleTokens,
+				issues:      issueByKey["plugin:"+p.ID],
+				plugin:      &p,
+			})
+		}
+
+		for i := range m.reg.Rules {
+			r := m.reg.Rules[i]
+			trig := r.Trigger
+			if trig == "" {
+				trig = "always_on"
+			}
+			src := string(r.Scope)
+			if r.IsStandalone {
+				src += " · standalone"
+			}
+			items = append(items, listItem{
+				id:          fmt.Sprintf("rule:%s:%s", r.Scope, r.Path),
+				kind:        discover.KindRule,
+				name:        r.Name,
+				displayName: r.Title,
+				scope:       r.Scope,
+				source:      src,
+				path:        r.Path,
+				description: r.Description,
+				mode:        trig,
+				enabled:     r.Enabled,
+				manual:      trig == "manual",
+				toggleable:  true,
+				removable:   true,
+				idleTokens:  r.IdleTokens,
+				sizeBytes:   r.SizeBytes,
+				issues:      issueByKey["rule:"+r.Name],
+				rule:        &r,
+			})
+		}
+
 		for i := range m.reg.Skills {
 			s := m.reg.Skills[i]
 			mode := "auto"
@@ -397,114 +440,6 @@ func (m *Model) rebuildFromRegistry() {
 			})
 		}
 
-		for i := range m.reg.Plugins {
-			p := m.reg.Plugins[i]
-			items = append(items, listItem{
-				id:          fmt.Sprintf("plugin:%s:%s", p.Scope, p.ID),
-				kind:        discover.KindPlugin,
-				name:        p.ID,
-				displayName: p.DisplayName,
-				scope:       p.Scope,
-				source:      string(p.Scope),
-				path:        p.Path,
-				description: p.Description,
-				mode:        "plugin",
-				enabled:     p.Enabled,
-				toggleable:  true,
-				removable:   true,
-				idleTokens:  p.IdleTokens,
-				issues:      issueByKey["plugin:"+p.ID],
-				plugin:      &p,
-			})
-			for j := range p.Skills {
-				s := p.Skills[j]
-				mode := "auto"
-				if s.DisableModelInvocation {
-					mode = "manual"
-				} else if s.DisableSlashCommand {
-					mode = "auto-only"
-				}
-				items = append(items, listItem{
-					id:          fmt.Sprintf("skill:plugin:%s:%s", p.ID, s.Name),
-					kind:        discover.KindSkill,
-					name:        s.Name,
-					displayName: s.Name,
-					scope:       p.Scope,
-					source:      "plugin:" + p.ID,
-					pluginOwner: p.ID,
-					path:        s.File,
-					description: s.Description,
-					mode:        mode,
-					enabled:     s.Enabled,
-					manual:      s.DisableModelInvocation,
-					toggleable:  true,
-					removable:   false,
-					idleTokens:  s.IdleTokens,
-					bodyTokens:  s.BodyTokens,
-					lines:       s.Lines,
-					sizeBytes:   s.SizeBytes,
-					issues:      issueByKey["skill:"+s.Name],
-					skill:       &s,
-				})
-			}
-		}
-
-		for i := range m.reg.Rules {
-			r := m.reg.Rules[i]
-			trig := r.Trigger
-			if trig == "" {
-				trig = "always_on"
-			}
-			src := string(r.Scope)
-			if r.IsStandalone {
-				src += " · standalone"
-			}
-			items = append(items, listItem{
-				id:          fmt.Sprintf("rule:%s:%s", r.Scope, r.Path),
-				kind:        discover.KindRule,
-				name:        r.Name,
-				displayName: r.Title,
-				scope:       r.Scope,
-				source:      src,
-				path:        r.Path,
-				description: r.Description,
-				mode:        trig,
-				enabled:     r.Enabled,
-				manual:      trig == "manual",
-				toggleable:  true,
-				removable:   true,
-				idleTokens:  r.IdleTokens,
-				sizeBytes:   r.SizeBytes,
-				issues:      issueByKey["rule:"+r.Name],
-				rule:        &r,
-			})
-		}
-
-		for _, p := range m.reg.Plugins {
-			for j := range p.Rules {
-				r := p.Rules[j]
-				items = append(items, listItem{
-					id:          fmt.Sprintf("rule:plugin:%s:%s", p.ID, r.Name),
-					kind:        discover.KindRule,
-					name:        r.Name,
-					displayName: r.Title,
-					scope:       p.Scope,
-					source:      "plugin:" + p.ID,
-					pluginOwner: p.ID,
-					path:        r.Path,
-					description: r.Description,
-					mode:        "always_on",
-					enabled:     r.Enabled,
-					toggleable:  false,
-					removable:   false,
-					idleTokens:  r.IdleTokens,
-					sizeBytes:   r.SizeBytes,
-					issues:      issueByKey["rule:"+r.Name],
-					rule:        &r,
-				})
-			}
-		}
-
 		for i := range m.reg.Subagents {
 			a := m.reg.Subagents[i]
 			items = append(items, listItem{
@@ -525,28 +460,6 @@ func (m *Model) rebuildFromRegistry() {
 				subagent:    &a,
 			})
 		}
-		for _, p := range m.reg.Plugins {
-			for j := range p.Subagents {
-				a := p.Subagents[j]
-				items = append(items, listItem{
-					id:          fmt.Sprintf("subagent:plugin:%s:%s", p.ID, a.Name),
-					kind:        discover.KindSubagent,
-					name:        a.Name,
-					displayName: a.Name,
-					scope:       p.Scope,
-					source:      "plugin:" + p.ID,
-					pluginOwner: p.ID,
-					path:        a.Path,
-					description: a.Description,
-					mode:        "agent",
-					enabled:     a.Enabled,
-					toggleable:  false,
-					removable:   false,
-					idleTokens:  a.IdleTokens,
-					subagent:    &a,
-				})
-			}
-		}
 	}
 
 	m.allItems = items
@@ -563,46 +476,20 @@ func (m *Model) applyFilter() {
 	wantScope := scopeCycle[m.scopeIdx]
 
 	var out []listItem
-	if m.activeTab == tabLint {
-		for idx := range m.issues {
-			iss := m.issues[idx]
-			if query != "" {
-				hay := strings.ToLower(iss.Name + " " + string(iss.Kind) + " " + iss.Message + " " + iss.Path)
-				if !strings.Contains(hay, query) {
-					continue
-				}
-			}
-			issCopy := iss
-			out = append(out, listItem{
-				id:          fmt.Sprintf("lint:%d:%s", idx, iss.Name),
-				kind:        iss.Kind,
-				name:        iss.Name,
-				displayName: iss.Name,
-				source:      iss.Severity,
-				path:        iss.Path,
-				description: iss.Message,
-				mode:        iss.Severity,
-				enabled:     iss.Severity != lint.SeverityError,
-				issues:      []lint.Issue{issCopy},
-				issue:       &issCopy,
-			})
+	for _, it := range m.allItems {
+		if !m.matchesTab(it) {
+			continue
 		}
-	} else {
-		for _, it := range m.allItems {
-			if !m.matchesTab(it) {
+		if wantScope != "all" && string(it.scope) != wantScope {
+			continue
+		}
+		if query != "" {
+			hay := strings.ToLower(it.name + " " + it.displayName + " " + it.source + " " + it.description + " " + string(it.kind))
+			if !strings.Contains(hay, query) {
 				continue
 			}
-			if wantScope != "all" && string(it.scope) != wantScope {
-				continue
-			}
-			if query != "" {
-				hay := strings.ToLower(it.name + " " + it.displayName + " " + it.source + " " + it.description + " " + string(it.kind))
-				if !strings.Contains(hay, query) {
-					continue
-				}
-			}
-			out = append(out, it)
 		}
+		out = append(out, it)
 	}
 
 	m.filtered = out
@@ -620,18 +507,16 @@ func (m *Model) applyFilter() {
 
 func (m *Model) matchesTab(it listItem) bool {
 	switch m.activeTab {
-	case tabAll:
-		return true
-	case tabSkills:
-		return it.kind == discover.KindSkill
 	case tabPlugins:
 		return it.kind == discover.KindPlugin
 	case tabRules:
 		return it.kind == discover.KindRule
+	case tabSkills:
+		return it.kind == discover.KindSkill
 	case tabAgents:
 		return it.kind == discover.KindSubagent
 	default:
-		return true
+		return false
 	}
 }
 

@@ -13,13 +13,21 @@ import (
 	"github.com/kush-chou/agy-skills/internal/discover"
 )
 
-func TestModelNavigationFilterToggleAndRemoval(t *testing.T) {
+func TestModelTabsIsolationFilterToggleAndRemoval(t *testing.T) {
 	home := t.TempDir()
 	ws := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(ws, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
+	writeTestFile(t, filepath.Join(home, ".gemini", "config", "plugins", "demo-plugin", "plugin.json"), `{"name": "demo-plugin"}`)
+	writeTestFile(t, filepath.Join(home, ".gemini", "config", "plugins", "demo-plugin", "skills", "plugin-only", "SKILL.md"), `---
+name: plugin-only
+description: Skill bundled inside plugin; must NOT show in Skills tab.
+---
+
+# Plugin Only
+`)
 	writeTestFile(t, filepath.Join(home, ".gemini", "config", "skills", "alpha-skill", "SKILL.md"), `---
 name: alpha-skill
 description: Alpha auto skill.
@@ -50,37 +58,41 @@ Keep things simple.
 
 	m := NewModel(reg)
 
-	// 1. Resize wide & narrow without panic.
+	// 1. Default tab is Plugins (1) showing demo-plugin and its bundled skill in the inspector.
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	wideView := m.View()
-	if !strings.Contains(wideView, "alpha-skill") || !strings.Contains(wideView, "Customizations") {
-		t.Fatalf("unexpected wide view:\n%s", wideView)
+	if m.activeTab != tabPlugins || !strings.Contains(wideView, "demo-plugin") || !strings.Contains(wideView, "plugin-only") {
+		t.Fatalf("expected Plugins tab default with demo-plugin and bundled plugin-only in detail pane:\n%s", wideView)
 	}
 
-	m.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
-	narrowView := m.View()
-	if !strings.Contains(narrowView, "alpha-skill") {
-		t.Fatalf("unexpected narrow view:\n%s", narrowView)
-	}
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
-
-	// 2. Tab switching & scope cycling.
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'4'}}) // Rules tab
+	// 2. Tab 2 = Rules.
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
 	if m.activeTab != tabRules || len(m.filtered) != 1 || m.filtered[0].name != "ws-rule.md" {
 		t.Fatalf("expected Rules tab with ws-rule.md, got tab=%d items=%+v", m.activeTab, m.filtered)
 	}
 
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}}) // Skills tab
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}}) // scope -> workspace
+	// 3. Tab 3 = Skills (must exclude plugin-only, include only standalone skills).
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'3'}})
+	if m.activeTab != tabSkills || len(m.filtered) != 2 {
+		t.Fatalf("expected 2 standalone skills in Skills tab, got %d: %+v", len(m.filtered), m.filtered)
+	}
+	for _, it := range m.filtered {
+		if it.name == "plugin-only" {
+			t.Fatal("plugin-only skill must NOT appear in Skills tab")
+		}
+	}
+
+	// Scope cycling on Skills tab.
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}}) // workspace
 	if len(m.filtered) != 0 {
 		t.Fatalf("expected 0 workspace skills, got %d", len(m.filtered))
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}}) // scope -> global
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}}) // global
 	if len(m.filtered) != 2 {
 		t.Fatalf("expected 2 global skills, got %d", len(m.filtered))
 	}
 
-	// 3. Filter with '/' for "alpha" and confirm with Enter.
+	// 4. Filter with '/' for "alpha" and confirm with Enter.
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	for _, r := range "alpha" {
 		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
@@ -90,7 +102,7 @@ Keep things simple.
 		t.Fatalf("expected filtered alpha-skill, got %+v", m.filtered)
 	}
 
-	// 4. Space toggles alpha-skill off in config.json without creating .disabled/.
+	// 5. Space toggles alpha-skill off in config.json without creating .disabled/.
 	m.Update(tea.KeyMsg{Type: tea.KeySpace})
 	cfg, err := config.Read(config.GlobalPath(home))
 	if err != nil {
@@ -103,7 +115,7 @@ Keep things simple.
 		t.Fatal("TUI toggle must never create .disabled")
 	}
 
-	// 5. 'd' -> 'n' cancels; 'd' -> 'y' deletes alpha-skill.
+	// 6. 'd' -> 'n' cancels; 'd' -> 'y' deletes alpha-skill.
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	if !m.confirmRemove {
 		t.Fatal("expected confirmRemove=true after pressing d")

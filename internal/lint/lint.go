@@ -31,6 +31,11 @@ var (
 	}
 )
 
+// Options controls which scopes are checked by LintWithOptions.
+type Options struct {
+	IncludePluginComponents bool
+}
+
 // Issue describes a compliance error or warning on a customization or budget.
 type Issue struct {
 	Severity string        `json:"severity"`
@@ -40,8 +45,13 @@ type Issue struct {
 	Message  string        `json:"message"`
 }
 
-// Lint evaluates standalone skills, plugins, rules, and budget limits against official Antigravity rules.
+// Lint evaluates standalone skills, standalone/modular rules, plugin manifests, and budget limits.
 func Lint(reg *discover.Registry) []Issue {
+	return LintWithOptions(reg, Options{})
+}
+
+// LintWithOptions evaluates customizations, optionally including bundled plugin skills and rules.
+func LintWithOptions(reg *discover.Registry, opts Options) []Issue {
 	if reg == nil {
 		return nil
 	}
@@ -75,11 +85,13 @@ func Lint(reg *discover.Registry) []Issue {
 				pluginNames[p.ManifestName] = p.ID
 			}
 		}
-		for _, sk := range p.Skills {
-			issues = append(issues, lintSkill(sk, true)...)
-		}
-		for _, r := range p.Rules {
-			issues = append(issues, lintRule(r)...)
+		if opts.IncludePluginComponents {
+			for _, sk := range p.Skills {
+				issues = append(issues, lintSkill(sk, true)...)
+			}
+			for _, r := range p.Rules {
+				issues = append(issues, lintRule(r)...)
+			}
 		}
 	}
 

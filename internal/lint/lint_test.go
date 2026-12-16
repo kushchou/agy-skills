@@ -57,6 +57,7 @@ func TestLintOfficialAntigravityRules(t *testing.T) {
 						Description: "Valid plugin skill despite dir mismatch",
 						Plugin:      "p1",
 						File:        filepath.Join(dir, "device-hub", "SKILL.md"),
+						BodyBytes:   budget.MaxSkillPreloadBodyBytes + 50,
 						Enabled:     true,
 					},
 				},
@@ -127,6 +128,20 @@ func TestLintOfficialAntigravityRules(t *testing.T) {
 			sawDirMismatch, sawBrokenLink, sawOversizedRule, sawBadTrigger, sawMissingGlob, sawCollision, sawLongDesc, sawPreloadLimit, issues)
 	}
 	if sawPluginDirFP {
-		t.Fatalf("plugin skill should not trigger dir-mismatch error: %+v", issues)
+		t.Fatalf("default Lint(reg) should skip plugin-internal skill warnings: %+v", issues)
+	}
+
+	optIssues := LintWithOptions(reg, Options{IncludePluginComponents: true})
+	var sawPluginBodyWarn, sawPluginDirErr bool
+	for _, iss := range optIssues {
+		if iss.Name == "android-device-hub" && strings.Contains(iss.Message, "24000") {
+			sawPluginBodyWarn = true
+		}
+		if iss.Name == "android-device-hub" && strings.Contains(iss.Message, "does not match") {
+			sawPluginDirErr = true
+		}
+	}
+	if !sawPluginBodyWarn || sawPluginDirErr {
+		t.Fatalf("IncludePluginComponents=true should warn on body size without dir mismatch error: %+v", optIssues)
 	}
 }

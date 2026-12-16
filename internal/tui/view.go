@@ -88,10 +88,10 @@ func (m *Model) renderHeader(width int) string {
 	rulesBar := lipgloss.NewStyle().MaxWidth(width).Render(renderBudgetBar("Rules         ", m.summary.RulesUsed, m.summary.RulesLimit, barWidth))
 
 	countsPlain := fmt.Sprintf(
-		"Skills %d/%d (%d manual) · Plugins %d/%d · Rules %d/%d · Agents %d",
-		m.summary.SkillsActive, m.summary.SkillsActive+m.summary.SkillsDisabled, m.summary.SkillsManual,
+		"Plugins %d/%d · Rules %d/%d · Skills %d/%d (%d manual) · Agents %d",
 		m.summary.PluginsActive, m.summary.PluginsActive+m.summary.PluginsDisabled,
 		m.summary.RulesActive, m.summary.RulesActive+m.summary.RulesDisabled,
+		m.summary.SkillsActive, m.summary.SkillsActive+m.summary.SkillsDisabled, m.summary.SkillsManual,
 		m.summary.SubagentsActive,
 	)
 	counts := mutedStyle.Render(truncateText(countsPlain, width))
@@ -125,14 +125,11 @@ func renderBudgetBar(label string, used, limit, barWidth int) string {
 
 func (m *Model) renderTabs(width int) string {
 	var parts []string
-	compact := width < 78
+	compact := width < 64
 	for i := 0; i < tabCount; i++ {
 		label := fmt.Sprintf("%d:%s", i+1, tabLabels[i])
 		if compact {
 			label = fmt.Sprintf("%d:%s", i+1, tabLabels[i][:minInt(3, len(tabLabels[i]))])
-		}
-		if i == tabLint && len(m.issues) > 0 {
-			label = fmt.Sprintf("%s(%d)", label, len(m.issues))
 		}
 		if i == m.activeTab {
 			parts = append(parts, tabActiveStyle.Render(label))
@@ -198,13 +195,7 @@ func (m *Model) renderListContent(contentW, rows int) string {
 
 func (m *Model) renderRow(it listItem, contentW int, selected bool) string {
 	icon := activeIconStyle.Render("●")
-	if m.activeTab == tabLint && it.issue != nil {
-		if it.issue.Severity == lint.SeverityError {
-			icon = errStyle.Render("✖")
-		} else {
-			icon = warnStyle.Render("!")
-		}
-	} else if it.overridden {
+	if it.overridden {
 		icon = warnStyle.Render("~")
 	} else if !it.enabled {
 		icon = disabledIconStyle.Render("○")
@@ -212,17 +203,13 @@ func (m *Model) renderRow(it listItem, contentW int, selected bool) string {
 		icon = manualIconStyle.Render("◐")
 	}
 
-	rightTag := ""
-	if m.activeTab == tabLint && it.issue != nil {
-		rightTag = fmt.Sprintf("[%s]", it.issue.Kind)
-	} else if contentW < 34 {
+	rightTag := fmt.Sprintf("%d tok", it.idleTokens)
+	if contentW < 34 {
 		rightTag = fmt.Sprintf("%dt", it.idleTokens)
-	} else {
-		rightTag = fmt.Sprintf("%d tok", it.idleTokens)
 	}
 
 	kindTag := shortKindTag(it.kind)
-	if len(it.issues) > 0 && m.activeTab != tabLint {
+	if len(it.issues) > 0 {
 		kindTag += "!"
 	}
 
@@ -234,14 +221,10 @@ func (m *Model) renderRow(it listItem, contentW int, selected bool) string {
 		availName = 6
 	}
 
-	label := it.name
-	if it.pluginOwner != "" {
-		label = fmt.Sprintf("%s (%s)", it.name, it.pluginOwner)
-	}
-	label = truncateText(label, availName)
+	label := truncateText(it.name, availName)
 
 	if selected {
-		plainLeft := fmt.Sprintf("%s %s %s", plainIcon(it, m.activeTab), kindTag, label)
+		plainLeft := fmt.Sprintf("%s %s %s", plainIcon(it), kindTag, label)
 		gap := maxInt(1, contentW-lipgloss.Width(plainLeft)-rightCols)
 		row := truncateText(plainLeft+strings.Repeat(" ", gap)+rightTag, contentW)
 		return selectedRowStyle.Width(contentW).MaxWidth(contentW).Render(row)
@@ -260,22 +243,6 @@ func (m *Model) renderDetailContent(contentW, rows int) string {
 	it := m.filtered[m.cursor]
 
 	var lines []string
-	if it.issue != nil {
-		sev := warnStyle.Render("WARNING")
-		if it.issue.Severity == lint.SeverityError {
-			sev = errStyle.Render("ERROR")
-		}
-		lines = append(lines, lipgloss.NewStyle().MaxWidth(contentW).Render(sev+"  "+titleStyle.Render(truncateText(it.issue.Name, maxInt(8, contentW-10)))))
-		lines = append(lines, fmt.Sprintf("Kind:  %s", it.issue.Kind))
-		lines = append(lines, "")
-		lines = append(lines, wrapText(it.issue.Message, contentW)...)
-		if it.issue.Path != "" {
-			lines = append(lines, "", mutedStyle.Render("Path:"))
-			lines = append(lines, wrapText(it.issue.Path, contentW)...)
-		}
-		return clipLines(lines, rows)
-	}
-
 	stateStr := activeIconStyle.Render("active")
 	if it.overridden {
 		stateStr = warnStyle.Render("overridden by workspace")
@@ -309,7 +276,7 @@ func (m *Model) renderDetailContent(contentW, rows int) string {
 		}
 		if len(p.Skills) > 0 {
 			lines = append(lines, "", mutedStyle.Render("Bundled skills:"))
-			limit := minInt(5, len(p.Skills))
+			limit := minInt(8, len(p.Skills))
 			for i := 0; i < limit; i++ {
 				sk := p.Skills[i]
 				lines = append(lines, fmt.Sprintf("  • %s (%d tok)", truncateText(sk.Name, maxInt(8, contentW-14)), sk.IdleTokens))
@@ -374,7 +341,7 @@ func (m *Model) renderFooter(width int) string {
 		{"d", "remove"},
 		{"/", "filter"},
 		{"s", "scope"},
-		{"Tab/1-6", "tab"},
+		{"Tab/1-4", "tab"},
 		{"r", "refresh"},
 		{"q", "quit"},
 	}
@@ -407,13 +374,7 @@ func (m *Model) renderFooter(width int) string {
 	return status + "\n" + keyBar
 }
 
-func plainIcon(it listItem, tab int) string {
-	if tab == tabLint && it.issue != nil {
-		if it.issue.Severity == lint.SeverityError {
-			return "✖"
-		}
-		return "!"
-	}
+func plainIcon(it listItem) string {
 	if it.overridden {
 		return "~"
 	}
