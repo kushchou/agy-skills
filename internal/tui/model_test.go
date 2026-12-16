@@ -194,11 +194,52 @@ description: Navigation event skill.
 				t.Fatalf("size %dx%d (%s) exceeded height: got %d lines\n%s", sz.w, sz.h, mode, len(lines), view)
 			}
 			for i, line := range lines {
-				if lw := lipgloss.Width(line); lw > sz.w {
-					t.Fatalf("size %dx%d (%s) line %d width %d > %d: %q", sz.w, sz.h, mode, i, lw, sz.w, line)
+				if lw := lipgloss.Width(line); lw > sz.w-1 {
+					t.Fatalf("size %dx%d (%s) line %d width %d > %d: %q", sz.w, sz.h, mode, i, lw, sz.w-1, line)
 				}
 			}
 		}
+	}
+}
+
+func TestResizeAndScrollNeverLeavesBlankTrailingRows(t *testing.T) {
+	home := t.TempDir()
+	ws := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(ws, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 20; i++ {
+		name := "skill-" + string(rune('a'+i))
+		writeTestFile(t, filepath.Join(home, ".gemini", "config", "skills", name, "SKILL.md"), "---\nname: "+name+"\ndescription: Skill.\n---\n")
+	}
+
+	reg, err := discover.Discover(ws, home)
+	if err != nil {
+		t.Fatalf("Discover failed: %v", err)
+	}
+
+	m := NewModel(reg)
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'3'}}) // Skills tab
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 18})
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'G'}}) // jump to bottom
+
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 72, Height: 28})
+	if cmd == nil {
+		t.Fatal("expected WindowSizeMsg to return ClearScreen cmd")
+	}
+	rows := m.visibleListRows()
+	maxOffset := maxInt(0, len(m.filtered)-rows)
+	if m.listOffset > maxOffset {
+		t.Fatalf("listOffset %d exceeds maxOffset %d (would leave blank trailing rows)", m.listOffset, maxOffset)
+	}
+
+	view := m.View()
+	if !strings.Contains(view, "agy-skills") {
+		t.Fatalf("expected header to remain visible after resize:\n%s", view)
+	}
+	if lines := strings.Split(view, "\n"); len(lines) > 28 {
+		t.Fatalf("expected <= 28 lines, got %d", len(lines))
 	}
 }
 

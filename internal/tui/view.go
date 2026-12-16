@@ -363,13 +363,14 @@ func (m *Model) renderFooter(width int) string {
 	}
 	keyBar := lipgloss.NewStyle().MaxWidth(width).Render(strings.Join(kept, "  "))
 
-	if m.statusMsg == "" {
-		return keyBar
-	}
-	plainMsg := truncateText(m.statusMsg, width)
-	status := okStyle.Render(plainMsg)
-	if m.statusErr {
-		status = errStyle.Render(plainMsg)
+	status := " "
+	if m.statusMsg != "" {
+		plainMsg := truncateText(m.statusMsg, width)
+		if m.statusErr {
+			status = errStyle.Render(plainMsg)
+		} else {
+			status = okStyle.Render(plainMsg)
+		}
 	}
 	return status + "\n" + keyBar
 }

@@ -123,7 +123,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		m.clampScroll()
-		return m, nil
+		return m, tea.ClearScreen
 
 	case tea.KeyMsg:
 		if m.confirmRemove {
@@ -156,7 +156,7 @@ func (m *Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.setStatus("Removed "+desc, false)
-		return m, nil
+		return m, tea.ClearScreen
 
 	case "n", "N", "esc", "enter", "q":
 		m.confirmRemove = false
@@ -236,15 +236,18 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "tab", "right", "l":
 		m.activeTab = (m.activeTab + 1) % tabCount
 		m.applyFilter()
+		return m, tea.ClearScreen
 	case "shift+tab", "left", "h":
 		m.activeTab = (m.activeTab - 1 + tabCount) % tabCount
 		m.applyFilter()
+		return m, tea.ClearScreen
 
 	case "1", "2", "3", "4":
 		idx := int(msg.String()[0] - '1')
 		if idx >= 0 && idx < tabCount {
 			m.activeTab = idx
 			m.applyFilter()
+			return m, tea.ClearScreen
 		}
 
 	case "s":
@@ -270,9 +273,11 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		} else {
 			m.setStatus("Refreshed from disk", false)
 		}
+		return m, tea.ClearScreen
 
 	case " ":
 		m.toggleSelected()
+		return m, tea.ClearScreen
 
 	case "d":
 		m.promptRemoveSelected()
@@ -542,10 +547,13 @@ func (m *Model) visibleListRows() int {
 }
 
 func (m *Model) effectiveWidth() int {
-	if m.width < 40 {
-		return 40
+	if m.width <= 0 {
+		return 80
 	}
-	return m.width
+	if m.width <= 40 {
+		return maxInt(20, m.width-1)
+	}
+	return m.width - 1
 }
 
 func lineCount(s string) int {
@@ -568,11 +576,18 @@ func (m *Model) clampScroll() {
 		m.cursor = len(m.filtered) - 1
 	}
 	rows := m.visibleListRows()
+	maxOffset := maxInt(0, len(m.filtered)-rows)
+	if m.listOffset > maxOffset {
+		m.listOffset = maxOffset
+	}
 	if m.cursor < m.listOffset {
 		m.listOffset = m.cursor
 	}
 	if m.cursor >= m.listOffset+rows {
 		m.listOffset = m.cursor - rows + 1
+	}
+	if m.listOffset > maxOffset {
+		m.listOffset = maxOffset
 	}
 	if m.listOffset < 0 {
 		m.listOffset = 0
