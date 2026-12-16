@@ -13,6 +13,7 @@ import (
 	"github.com/kush-chou/agy-skills/internal/budget"
 	"github.com/kush-chou/agy-skills/internal/discover"
 	"github.com/kush-chou/agy-skills/internal/lint"
+	"github.com/kush-chou/agy-skills/internal/tui"
 )
 
 type globalOpts struct {
@@ -53,8 +54,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if len(rest) == 0 {
-		fmt.Fprintln(stdout, "Note: Bubble Tea TUI is next — showing `agy-skills status` for now.")
-		fmt.Fprintln(stdout)
+		if !opts.jsonOut && isStdoutTTY(stdout) {
+			if err := tui.Run(opts.workspace, home); err != nil {
+				fmt.Fprintf(stderr, "error running TUI: %v\n", err)
+				return 1
+			}
+			return 0
+		}
 		return cmdStatus(reg, opts.jsonOut, stdout)
 	}
 
@@ -62,6 +68,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	subArgs := rest[1:]
 
 	switch cmd {
+	case "tui":
+		if err := tui.Run(opts.workspace, home); err != nil {
+			fmt.Fprintf(stderr, "error running TUI: %v\n", err)
+			return 1
+		}
+		return 0
 	case "status":
 		return cmdStatus(reg, opts.jsonOut, stdout)
 	case "list":
@@ -130,6 +142,7 @@ Usage:
   agy-skills [flags] <command> [command flags]
 
 Commands:
+  tui                    Launch interactive Bubble Tea 2-pane TUI (default on a TTY)
   status                 Show separate Customizations and Rules 20k token budgets
   list                   List skills, rules, plugins, and subagents
   info <name>            Show full metadata and lint issues for an item
@@ -746,6 +759,18 @@ func reorderFlags(args []string, valueFlags map[string]bool) []string {
 		pos = append(pos, a)
 	}
 	return append(flags, pos...)
+}
+
+func isStdoutTTY(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return (info.Mode() & os.ModeCharDevice) != 0
 }
 
 func writeJSON(w io.Writer, v any) int {
