@@ -124,7 +124,7 @@ func extractGlobalOpts(args []string) (globalOpts, []string, bool, error) {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, `agy-skills — Antigravity customization manager (read-only discovery, config.json toggles)
+	fmt.Fprintln(w, `agy-skills — Antigravity customization manager (read-only discovery, config.json / agy toggles)
 
 Usage:
   agy-skills [flags] <command> [command flags]
@@ -133,10 +133,10 @@ Commands:
   status                 Show separate Customizations and Rules 20k token budgets
   list                   List skills, rules, plugins, and subagents
   info <name>            Show full metadata and lint issues for an item
-  enable <name>          Enable an item in config.json (no file moves)
-  disable <name>         Disable an item in config.json (no file moves)
+  enable <name>          Enable an item (uses agy plugin for global plugins, else config.json)
+  disable <name>         Disable an item (uses agy plugin for global plugins, else config.json)
   remove <name> --yes    Delete item from disk and remove its config.json entry
-  lint                   Run compliance checks on skills, rules, and budgets
+  lint                   Run compliance checks on skills, rules, plugins, and budgets
 
 Global flags:
   -w, --workspace <dir>  Workspace root (defaults to auto-detected repo root)
@@ -177,7 +177,26 @@ func cmdStatus(reg *discover.Registry, jsonOut bool, stdout io.Writer) int {
 	fmt.Fprintf(stdout, "  Rules:      %d active (~%d tok), %d disabled\n", sum.RulesActive, sum.RulesUsed, sum.RulesDisabled)
 	fmt.Fprintf(stdout, "  Subagents:  %d active (~%d tok), %d disabled\n", sum.SubagentsActive, sum.SubagentsTokens, sum.SubagentsDisabled)
 	fmt.Fprintf(stdout, "  Lint:       %d error(s), %d warning(s)\n", errCount, warnCount)
+
+	if len(sum.TopCustomizations) > 0 {
+		fmt.Fprintf(stdout, "  Top eviction risk: %s\n", formatTopContributors(sum.TopCustomizations, 3))
+	}
+	if len(sum.TopRules) > 0 {
+		fmt.Fprintf(stdout, "  Top rule load:     %s\n", formatTopContributors(sum.TopRules, 3))
+	}
 	return 0
+}
+
+func formatTopContributors(items []budget.Contributor, max int) string {
+	n := len(items)
+	if n > max {
+		n = max
+	}
+	parts := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		parts = append(parts, fmt.Sprintf("%s (~%d tok)", items[i].Name, items[i].Tokens))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func cmdList(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr io.Writer) int {
@@ -211,34 +230,26 @@ func cmdList(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 			if !matchScope(s.Scope) {
 				continue
 			}
-			mode := "auto"
-			if s.DisableModelInvocation {
-				mode = "manual"
-			}
 			rows = append(rows, row{
 				Kind:       "skill",
 				Name:       s.Name,
 				State:      stateLabel(s.Enabled, s.Overridden),
-				Location:   string(s.Scope),
-				Mode:       mode,
+				Location:   skillLocationLabel(s),
+				Mode:       skillModeLabel(s),
 				IdleTokens: s.IdleTokens,
 			})
 		}
 		for _, p := range reg.Plugins {
-			if !matchScope(discover.ScopeGlobal) {
+			if !matchScope(p.Scope) {
 				continue
 			}
 			for _, s := range p.Skills {
-				mode := "auto"
-				if s.DisableModelInvocation {
-					mode = "manual"
-				}
 				rows = append(rows, row{
 					Kind:       "skill",
 					Name:       s.Name,
 					State:      stateLabel(s.Enabled, false),
 					Location:   "plugin:" + p.ID,
-					Mode:       mode,
+					Mode:       skillModeLabel(s),
 					IdleTokens: s.IdleTokens,
 				})
 			}
@@ -246,17 +257,18 @@ func cmdList(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 	}
 
 	if wantKind == "all" || wantKind == "plugins" || wantKind == "plugin" {
-		if matchScope(discover.ScopeGlobal) {
-			for _, p := range reg.Plugins {
-				rows = append(rows, row{
-					Kind:       "plugin",
-					Name:       p.ID,
-					State:      stateLabel(p.Enabled, false),
-					Location:   fmt.Sprintf("global (%d skills)", len(p.Skills)),
-					Mode:       "plugin",
-					IdleTokens: p.IdleTokens,
-				})
+		for _, p := range reg.Plugins {
+			if !matchScope(p.Scope) {
+				continue
 			}
+			rows = append(rows, row{
+				Kind:       "plugin",
+				Name:       p.ID,
+				State:      stateLabel(p.Enabled, false),
+				Location:   fmt.Sprintf("%s (%s)", p.Scope, pluginComponentsLabel(p)),
+				Mode:       "plugin",
+				IdleTokens: p.IdleTokens,
+			})
 		}
 	}
 
@@ -265,18 +277,29 @@ func cmdList(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 			if !matchScope(r.Scope) {
 				continue
 			}
-			mode := r.Trigger
-			if mode == "" {
-				mode = "always_on"
-			}
 			rows = append(rows, row{
 				Kind:       "rule",
 				Name:       r.Name,
-				State:      stateLabel(r.Enabled, r.Overridden),
-				Location:   string(r.Scope),
-				Mode:       mode,
+				State:      stateLabel(r.Enabled, false),
+				Location:   ruleLocationLabel(r),
+				Mode:       emptyDefault(r.Trigger, "always_on"),
 				IdleTokens: r.IdleTokens,
 			})
+		}
+		for _, p := range reg.Plugins {
+			if !matchScope(p.Scope) {
+				continue
+			}
+			for _, r := range p.Rules {
+				rows = append(rows, row{
+					Kind:       "rule",
+					Name:       r.Name,
+					State:      stateLabel(r.Enabled, false),
+					Location:   "plugin:" + p.ID,
+					Mode:       emptyDefault(r.Trigger, "always_on"),
+					IdleTokens: r.IdleTokens,
+				})
+			}
 		}
 	}
 
@@ -294,6 +317,21 @@ func cmdList(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 				IdleTokens: a.IdleTokens,
 			})
 		}
+		for _, p := range reg.Plugins {
+			if !matchScope(p.Scope) {
+				continue
+			}
+			for _, a := range p.Subagents {
+				rows = append(rows, row{
+					Kind:       "subagent",
+					Name:       a.Name,
+					State:      stateLabel(a.Enabled, false),
+					Location:   "plugin:" + p.ID,
+					Mode:       "agent",
+					IdleTokens: a.IdleTokens,
+				})
+			}
+		}
 	}
 
 	if jsonOut {
@@ -307,6 +345,47 @@ func cmdList(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 	}
 	_ = tw.Flush()
 	return 0
+}
+
+func skillLocationLabel(s discover.Skill) string {
+	if s.Source != "" && s.Source != string(s.Scope) {
+		return fmt.Sprintf("%s (%s)", s.Scope, s.Source)
+	}
+	return string(s.Scope)
+}
+
+func skillModeLabel(s discover.Skill) string {
+	if s.DisableModelInvocation {
+		return "manual"
+	}
+	if s.DisableSlashCommand {
+		return "auto-only"
+	}
+	return "auto"
+}
+
+func ruleLocationLabel(r discover.Rule) string {
+	if r.IsStandalone {
+		return fmt.Sprintf("%s (standalone)", r.Scope)
+	}
+	return string(r.Scope)
+}
+
+func pluginComponentsLabel(p discover.Plugin) string {
+	parts := []string{fmt.Sprintf("%ds", len(p.Skills))}
+	if p.AgentCount > 0 {
+		parts = append(parts, fmt.Sprintf("%da", p.AgentCount))
+	}
+	if p.RuleCount > 0 {
+		parts = append(parts, fmt.Sprintf("%dr", p.RuleCount))
+	}
+	if len(p.MCPServers) > 0 {
+		parts = append(parts, fmt.Sprintf("%dmcp", len(p.MCPServers)))
+	}
+	if p.HasHooks {
+		parts = append(parts, "hooks")
+	}
+	return strings.Join(parts, "/")
 }
 
 func cmdInfo(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr io.Writer) int {
@@ -348,7 +427,7 @@ func cmdInfo(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 			}
 		}
 		for _, p := range reg.Plugins {
-			if wantScope != "" && wantScope != string(discover.ScopeGlobal) {
+			if wantScope != "" && wantScope != string(p.Scope) {
 				continue
 			}
 			for _, s := range p.Skills {
@@ -365,22 +444,25 @@ func cmdInfo(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 	}
 
 	if wantKind == "" || wantKind == "plugin" {
-		if wantScope == "" || wantScope == string(discover.ScopeGlobal) {
-			for _, p := range reg.Plugins {
-				if p.ID == name {
-					if jsonOut {
-						return writeJSON(stdout, map[string]any{"kind": "plugin", "item": p})
-					}
-					fmt.Fprintf(stdout, "Plugin:       %s (%s)\n", p.ID, p.DisplayName)
-					fmt.Fprintf(stdout, "Version:      %s\n", emptyDash(p.Version))
-					fmt.Fprintf(stdout, "State:        %s\n", stateLabel(p.Enabled, false))
-					fmt.Fprintf(stdout, "Path:         %s\n", p.Path)
-					fmt.Fprintf(stdout, "Idle tokens:  %d (%d skills)\n", p.IdleTokens, len(p.Skills))
-					if p.Description != "" {
-						fmt.Fprintf(stdout, "Description:  %s\n", p.Description)
-					}
-					return 0
+		for _, p := range reg.Plugins {
+			if (wantScope == "" || wantScope == string(p.Scope)) && (p.ID == name || p.ManifestName == name) {
+				issues := filterIssues(discover.KindPlugin, p.ID)
+				if jsonOut {
+					return writeJSON(stdout, map[string]any{"kind": "plugin", "item": p, "issues": issues})
 				}
+				fmt.Fprintf(stdout, "Plugin:       %s (%s)\n", p.ID, p.DisplayName)
+				fmt.Fprintf(stdout, "Scope:        %s\n", p.Scope)
+				fmt.Fprintf(stdout, "Version:      %s\n", emptyDefault(p.Version, "-"))
+				fmt.Fprintf(stdout, "State:        %s\n", stateLabel(p.Enabled, false))
+				fmt.Fprintf(stdout, "Components:   %d skills, %d agents, %d rules, hooks=%v, mcp=%v\n",
+					len(p.Skills), p.AgentCount, p.RuleCount, p.HasHooks, p.MCPServers)
+				fmt.Fprintf(stdout, "Idle tokens:  %d\n", p.IdleTokens)
+				fmt.Fprintf(stdout, "Path:         %s\n", p.Path)
+				if p.Description != "" {
+					fmt.Fprintf(stdout, "Description:  %s\n", p.Description)
+				}
+				printItemIssues(stdout, issues)
+				return 0
 			}
 		}
 	}
@@ -393,15 +475,24 @@ func cmdInfo(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 				if jsonOut {
 					return writeJSON(stdout, map[string]any{"kind": "rule", "item": r, "issues": issues})
 				}
-				fmt.Fprintf(stdout, "Rule:         %s (%s)\n", r.Name, r.Title)
-				fmt.Fprintf(stdout, "Scope:        %s\n", r.Scope)
-				fmt.Fprintf(stdout, "State:        %s\n", stateLabel(r.Enabled, r.Overridden))
-				fmt.Fprintf(stdout, "Trigger:      %s\n", emptyDash(r.Trigger))
-				fmt.Fprintf(stdout, "Idle tokens:  %d\n", r.IdleTokens)
-				fmt.Fprintf(stdout, "Size:         %d bytes\n", r.SizeBytes)
-				fmt.Fprintf(stdout, "Path:         %s\n", r.Path)
-				printItemIssues(stdout, issues)
+				printRuleInfo(stdout, r, issues)
 				return 0
+			}
+		}
+		for _, p := range reg.Plugins {
+			if wantScope != "" && wantScope != string(p.Scope) {
+				continue
+			}
+			for _, r := range p.Rules {
+				stem := strings.TrimSuffix(r.Name, ".md")
+				if r.Name == name || stem == name || r.Title == name {
+					issues := filterIssues(discover.KindRule, r.Name)
+					if jsonOut {
+						return writeJSON(stdout, map[string]any{"kind": "rule", "item": r, "issues": issues})
+					}
+					printRuleInfo(stdout, r, issues)
+					return 0
+				}
 			}
 		}
 	}
@@ -424,6 +515,23 @@ func cmdInfo(reg *discover.Registry, args []string, jsonOut bool, stdout, stderr
 
 	fmt.Fprintf(stderr, "not found: %s\n", name)
 	return 1
+}
+
+func printRuleInfo(stdout io.Writer, r discover.Rule, issues []lint.Issue) {
+	fmt.Fprintf(stdout, "Rule:         %s (%s)\n", r.Name, r.Title)
+	fmt.Fprintf(stdout, "Scope:        %s\n", ruleLocationLabel(r))
+	if r.Plugin != "" {
+		fmt.Fprintf(stdout, "Plugin:       %s\n", r.Plugin)
+	}
+	fmt.Fprintf(stdout, "State:        %s\n", stateLabel(r.Enabled, false))
+	fmt.Fprintf(stdout, "Trigger:      %s\n", emptyDefault(r.Trigger, "-"))
+	if r.Globs != "" {
+		fmt.Fprintf(stdout, "Globs:        %s\n", r.Globs)
+	}
+	fmt.Fprintf(stdout, "Idle tokens:  %d\n", r.IdleTokens)
+	fmt.Fprintf(stdout, "Size:         %d bytes (expanded %d bytes)\n", r.SizeBytes, r.ExpandedBytes)
+	fmt.Fprintf(stdout, "Path:         %s\n", r.Path)
+	printItemIssues(stdout, issues)
 }
 
 func cmdToggle(reg *discover.Registry, args []string, enabled bool, jsonOut bool, stdout, stderr io.Writer) int {
@@ -455,7 +563,7 @@ func cmdToggle(reg *discover.Registry, args []string, enabled bool, jsonOut bool
 	if jsonOut {
 		return writeJSON(stdout, map[string]any{"action": verb, "target": desc, "enabled": enabled})
 	}
-	fmt.Fprintf(stdout, "%s %s in config.json\n", past, desc)
+	fmt.Fprintf(stdout, "%s %s\n", past, desc)
 	return 0
 }
 
@@ -486,7 +594,7 @@ func cmdRemove(reg *discover.Registry, args []string, jsonOut bool, stdout, stde
 	if jsonOut {
 		return writeJSON(stdout, map[string]any{"action": "remove", "target": desc})
 	}
-	fmt.Fprintf(stdout, "Removed %s from disk and config.json\n", desc)
+	fmt.Fprintf(stdout, "Removed %s\n", desc)
 	return 0
 }
 
@@ -507,7 +615,7 @@ func cmdLint(reg *discover.Registry, jsonOut bool, stdout io.Writer) int {
 	}
 
 	if len(issues) == 0 {
-		fmt.Fprintln(stdout, "✔ All skills, rules, and budgets passed lint.")
+		fmt.Fprintln(stdout, "✔ All skills, rules, plugins, and budgets passed lint.")
 		return 0
 	}
 
@@ -536,19 +644,21 @@ func cmdLint(reg *discover.Registry, jsonOut bool, stdout io.Writer) int {
 }
 
 func printSkillInfo(stdout io.Writer, s discover.Skill, issues []lint.Issue) {
-	mode := "auto (model-invoked)"
+	mode := "auto (model-invoked + /slash)"
 	if s.DisableModelInvocation {
 		mode = "manual (disable-model-invocation: true)"
+	} else if s.DisableSlashCommand {
+		mode = "auto-only (disable-slash-command: true)"
 	}
 	fmt.Fprintf(stdout, "Skill:        %s\n", s.Name)
-	fmt.Fprintf(stdout, "Scope:        %s\n", s.Scope)
+	fmt.Fprintf(stdout, "Scope:        %s\n", skillLocationLabel(s))
 	if s.Plugin != "" {
 		fmt.Fprintf(stdout, "Plugin:       %s\n", s.Plugin)
 	}
 	fmt.Fprintf(stdout, "State:        %s\n", stateLabel(s.Enabled, s.Overridden))
 	fmt.Fprintf(stdout, "Invocation:   %s\n", mode)
 	fmt.Fprintf(stdout, "Idle tokens:  %d\n", s.IdleTokens)
-	fmt.Fprintf(stdout, "Body tokens:  %d (%d lines, %d bytes)\n", s.BodyTokens, s.Lines, s.SizeBytes)
+	fmt.Fprintf(stdout, "Body tokens:  %d (%d lines, %d bytes, body %d bytes)\n", s.BodyTokens, s.Lines, s.SizeBytes, s.BodyBytes)
 	fmt.Fprintf(stdout, "Path:         %s\n", s.File)
 	if s.Description != "" {
 		fmt.Fprintf(stdout, "Description:  %s\n", s.Description)
@@ -609,9 +719,9 @@ func pct(used, limit int) float64 {
 	return float64(used) * 100 / float64(limit)
 }
 
-func emptyDash(s string) string {
+func emptyDefault(s, fallback string) string {
 	if strings.TrimSpace(s) == "" {
-		return "-"
+		return fallback
 	}
 	return s
 }

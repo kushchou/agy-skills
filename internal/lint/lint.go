@@ -1,4 +1,4 @@
-// Package lint checks Antigravity skills, rules, and budgets for compliance issues.
+// Package lint checks Antigravity skills, rules, plugins, and budgets for compliance issues.
 package lint
 
 import (
@@ -23,6 +23,12 @@ var (
 	fencedCodeRe     = regexp.MustCompile("(?s)```.*?```")
 	inlineCodeRe     = regexp.MustCompile("`[^`\n]+`")
 	markdownLinkRe   = regexp.MustCompile(`\[[^\]]*\]\(([^)\s]+)\)`)
+	validTriggers    = map[string]bool{
+		"always_on":      true,
+		"model_decision": true,
+		"glob":           true,
+		"manual":         true,
+	}
 )
 
 // Issue describes a compliance error or warning on a customization or budget.
@@ -34,7 +40,7 @@ type Issue struct {
 	Message  string        `json:"message"`
 }
 
-// Lint evaluates standalone skills, plugin skills, rules, and budget limits.
+// Lint evaluates standalone skills, plugins, rules, and budget limits against official Antigravity rules.
 func Lint(reg *discover.Registry) []Issue {
 	if reg == nil {
 		return nil
@@ -44,47 +50,68 @@ func Lint(reg *discover.Registry) []Issue {
 	for _, sk := range reg.Skills {
 		issues = append(issues, lintSkill(sk, false)...)
 	}
+
+	pluginNames := map[string]string{}
 	for _, p := range reg.Plugins {
+		if p.ManifestErr != "" {
+			issues = append(issues, Issue{
+				Severity: SeverityError,
+				Kind:     discover.KindPlugin,
+				Name:     p.ID,
+				Path:     p.Path,
+				Message:  p.ManifestErr,
+			})
+		}
+		if p.ManifestName != "" {
+			if prev, exists := pluginNames[p.ManifestName]; exists {
+				issues = append(issues, Issue{
+					Severity: SeverityError,
+					Kind:     discover.KindPlugin,
+					Name:     p.ID,
+					Path:     p.Path,
+					Message:  fmt.Sprintf("plugin manifest name %q collides with %q (Antigravity silently drops one)", p.ManifestName, prev),
+				})
+			} else {
+				pluginNames[p.ManifestName] = p.ID
+			}
+		}
 		for _, sk := range p.Skills {
 			issues = append(issues, lintSkill(sk, true)...)
 		}
+		for _, r := range p.Rules {
+			issues = append(issues, lintRule(r)...)
+		}
 	}
+
 	for _, r := range reg.Rules {
-		if r.FrontmatterErr != "" {
-			issues = append(issues, Issue{
-				Severity: SeverityError,
-				Kind:     discover.KindRule,
-				Name:     r.Name,
-				Path:     r.Path,
-				Message:  r.FrontmatterErr,
-			})
-		}
-		if r.SizeBytes > budget.MaxRuleBytes {
-			issues = append(issues, Issue{
-				Severity: SeverityError,
-				Kind:     discover.KindRule,
-				Name:     r.Name,
-				Path:     r.Path,
-				Message:  fmt.Sprintf("rule size %d bytes exceeds %d byte Antigravity cap", r.SizeBytes, budget.MaxRuleBytes),
-			})
-		}
+		issues = append(issues, lintRule(r)...)
 	}
 
 	sum := budget.Summarize(reg)
 	if sum.CustomizationsUsed > sum.CustomizationsLimit {
+		topHint := ""
+		if len(sum.TopCustomizations) > 0 {
+			top := sum.TopCustomizations[0]
+			topHint = fmt.Sprintf("; largest eviction candidate: %s (~%d tok)", top.Name, top.Tokens)
+		}
 		issues = append(issues, Issue{
 			Severity: SeverityWarning,
 			Kind:     discover.KindSkill,
 			Name:     "customizations-budget",
-			Message:  fmt.Sprintf("active customizations (~%d tokens) exceed %d token budget", sum.CustomizationsUsed, sum.CustomizationsLimit),
+			Message:  fmt.Sprintf("active customizations (~%d tokens) exceed %d token budget%s", sum.CustomizationsUsed, sum.CustomizationsLimit, topHint),
 		})
 	}
 	if sum.RulesUsed > sum.RulesLimit {
+		topHint := ""
+		if len(sum.TopRules) > 0 {
+			top := sum.TopRules[0]
+			topHint = fmt.Sprintf("; largest demotion candidate: %s (~%d tok)", top.Name, top.Tokens)
+		}
 		issues = append(issues, Issue{
 			Severity: SeverityWarning,
 			Kind:     discover.KindRule,
 			Name:     "rules-budget",
-			Message:  fmt.Sprintf("active rules (~%d tokens) exceed %d token budget", sum.RulesUsed, sum.RulesLimit),
+			Message:  fmt.Sprintf("active rules (~%d tokens) exceed %d token budget%s", sum.RulesUsed, sum.RulesLimit, topHint),
 		})
 	}
 
@@ -112,7 +139,7 @@ func lintSkill(sk discover.Skill, isPlugin bool) []Issue {
 				Message:  "missing required frontmatter field: description",
 			})
 		}
-		if !isPlugin {
+		if !isPlugin && !sk.Versioned {
 			if !hyphenatedNameRe.MatchString(sk.Name) {
 				issues = append(issues, Issue{
 					Severity: SeverityError,
@@ -132,6 +159,24 @@ func lintSkill(sk discover.Skill, isPlugin bool) []Issue {
 				})
 			}
 		}
+		if len(sk.Name) > budget.RecommendedSkillNameChars {
+			issues = append(issues, Issue{
+				Severity: SeverityWarning,
+				Kind:     discover.KindSkill,
+				Name:     sk.Name,
+				Path:     sk.File,
+				Message:  fmt.Sprintf("skill name length %d exceeds recommended %d chars", len(sk.Name), budget.RecommendedSkillNameChars),
+			})
+		}
+		if len(sk.Description) > budget.RecommendedSkillDescChars {
+			issues = append(issues, Issue{
+				Severity: SeverityWarning,
+				Kind:     discover.KindSkill,
+				Name:     sk.Name,
+				Path:     sk.File,
+				Message:  fmt.Sprintf("description length %d exceeds recommended %d chars", len(sk.Description), budget.RecommendedSkillDescChars),
+			})
+		}
 	}
 
 	if sk.Lines > budget.MaxSkillReadLines || sk.SizeBytes > budget.MaxSkillReadBytes {
@@ -143,9 +188,93 @@ func lintSkill(sk discover.Skill, isPlugin bool) []Issue {
 			Message:  fmt.Sprintf("exceeds single read_file ceiling (%d lines, %d bytes; limit %d lines / %d bytes)", sk.Lines, sk.SizeBytes, budget.MaxSkillReadLines, budget.MaxSkillReadBytes),
 		})
 	}
+	if sk.BodyBytes > budget.MaxSkillPreloadBodyBytes {
+		issues = append(issues, Issue{
+			Severity: SeverityWarning,
+			Kind:     discover.KindSkill,
+			Name:     sk.Name,
+			Path:     sk.File,
+			Message:  fmt.Sprintf("markdown body %d bytes exceeds %d byte preloaded body limit", sk.BodyBytes, budget.MaxSkillPreloadBodyBytes),
+		})
+	}
 
 	if !isPlugin {
 		issues = append(issues, checkRelativeLinks(sk)...)
+	}
+	return issues
+}
+
+func lintRule(r discover.Rule) []Issue {
+	var issues []Issue
+
+	if r.FrontmatterErr != "" {
+		issues = append(issues, Issue{
+			Severity: SeverityError,
+			Kind:     discover.KindRule,
+			Name:     r.Name,
+			Path:     r.Path,
+			Message:  r.FrontmatterErr,
+		})
+	} else if r.IsModular {
+		if r.Trigger == "" {
+			issues = append(issues, Issue{
+				Severity: SeverityError,
+				Kind:     discover.KindRule,
+				Name:     r.Name,
+				Path:     r.Path,
+				Message:  "missing required frontmatter trigger (always_on | model_decision | glob | manual); silently discarded by Antigravity",
+			})
+		} else if !validTriggers[r.Trigger] {
+			issues = append(issues, Issue{
+				Severity: SeverityError,
+				Kind:     discover.KindRule,
+				Name:     r.Name,
+				Path:     r.Path,
+				Message:  fmt.Sprintf("invalid trigger %q (must be always_on, model_decision, glob, or manual); silently discarded by Antigravity", r.Trigger),
+			})
+		}
+		if r.Trigger == "model_decision" && strings.TrimSpace(r.Description) == "" {
+			issues = append(issues, Issue{
+				Severity: SeverityError,
+				Kind:     discover.KindRule,
+				Name:     r.Name,
+				Path:     r.Path,
+				Message:  "model_decision trigger requires frontmatter description",
+			})
+		}
+		if r.Trigger == "glob" && strings.TrimSpace(r.Globs) == "" {
+			issues = append(issues, Issue{
+				Severity: SeverityError,
+				Kind:     discover.KindRule,
+				Name:     r.Name,
+				Path:     r.Path,
+				Message:  "glob trigger requires frontmatter globs (or glob)",
+			})
+		}
+	}
+
+	if r.IncludeErr != "" {
+		issues = append(issues, Issue{
+			Severity: SeverityWarning,
+			Kind:     discover.KindRule,
+			Name:     r.Name,
+			Path:     r.Path,
+			Message:  r.IncludeErr,
+		})
+	}
+
+	effectiveBytes := r.ExpandedBytes
+	if effectiveBytes == 0 {
+		effectiveBytes = r.SizeBytes
+	}
+	if effectiveBytes > budget.MaxRuleBytes {
+		issues = append(issues, Issue{
+			Severity: SeverityError,
+			Kind:     discover.KindRule,
+			Name:     r.Name,
+			Path:     r.Path,
+			Message:  fmt.Sprintf("expanded rule size %d bytes exceeds %d byte Antigravity cap", effectiveBytes, budget.MaxRuleBytes),
+		})
 	}
 	return issues
 }

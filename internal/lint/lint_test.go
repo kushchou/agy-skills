@@ -10,7 +10,7 @@ import (
 	"github.com/kush-chou/agy-skills/internal/discover"
 )
 
-func TestLintRulesAndSkillConstraints(t *testing.T) {
+func TestLintOfficialAntigravityRules(t *testing.T) {
 	dir := t.TempDir()
 	skillDir := filepath.Join(dir, "bad_dir")
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
@@ -32,29 +32,59 @@ func TestLintRulesAndSkillConstraints(t *testing.T) {
 				File:        skillFile,
 				Lines:       6,
 				SizeBytes:   int64(len(content)),
+				BodyBytes:   int64(len(content)),
+				Enabled:     true,
+			},
+			{
+				Name:        "long-desc",
+				DirName:     "long-desc",
+				Description: strings.Repeat("x", budget.RecommendedSkillDescChars+5),
+				Path:        filepath.Join(dir, "long-desc"),
+				File:        filepath.Join(dir, "long-desc", "SKILL.md"),
+				BodyBytes:   budget.MaxSkillPreloadBodyBytes + 10,
 				Enabled:     true,
 			},
 		},
 		Plugins: []discover.Plugin{
 			{
-				ID:      "android-cli-plugin",
-				Enabled: true,
+				ID:           "p1",
+				ManifestName: "same-name",
+				Enabled:      true,
 				Skills: []discover.Skill{
 					{
 						Name:        "android-device-hub",
 						DirName:     "device-hub",
 						Description: "Valid plugin skill despite dir mismatch",
-						Plugin:      "android-cli-plugin",
+						Plugin:      "p1",
 						File:        filepath.Join(dir, "device-hub", "SKILL.md"),
 						Enabled:     true,
 					},
 				},
 			},
+			{
+				ID:           "p2",
+				ManifestName: "same-name",
+				Enabled:      true,
+			},
 		},
 		Rules: []discover.Rule{
 			{
-				Name:      "oversized.md",
-				SizeBytes: budget.MaxRuleBytes + 1,
+				Name:          "oversized.md",
+				IsModular:     true,
+				Trigger:       "always_on",
+				ExpandedBytes: budget.MaxRuleBytes + 1,
+				Enabled:       true,
+			},
+			{
+				Name:      "bad-trigger.md",
+				IsModular: true,
+				Trigger:   "alwaysOn",
+				Enabled:   true,
+			},
+			{
+				Name:      "missing-glob.md",
+				IsModular: true,
+				Trigger:   "glob",
 				Enabled:   true,
 			},
 		},
@@ -62,29 +92,41 @@ func TestLintRulesAndSkillConstraints(t *testing.T) {
 
 	issues := Lint(reg)
 
-	var sawDirMismatch, sawBrokenLink, sawOversizedRule, sawPluginDirFalsePos bool
+	var (
+		sawDirMismatch, sawBrokenLink, sawOversizedRule bool
+		sawBadTrigger, sawMissingGlob, sawCollision     bool
+		sawLongDesc, sawPreloadLimit, sawPluginDirFP    bool
+	)
 	for _, iss := range issues {
-		if iss.Name == "my-skill" && iss.Severity == SeverityError && strings.Contains(iss.Message, "does not match") {
+		switch {
+		case iss.Name == "my-skill" && iss.Severity == SeverityError && strings.Contains(iss.Message, "does not match"):
 			sawDirMismatch = true
-		}
-		if iss.Name == "my-skill" && iss.Severity == SeverityWarning && strings.Contains(iss.Message, "missing.md") {
+		case iss.Name == "my-skill" && iss.Severity == SeverityWarning && strings.Contains(iss.Message, "missing.md"):
 			sawBrokenLink = true
-		}
-		if iss.Name == "my-skill" && strings.Contains(iss.Message, "nope.md") {
+		case iss.Name == "my-skill" && strings.Contains(iss.Message, "nope.md"):
 			t.Fatalf("did not expect inline code link to be flagged: %+v", iss)
-		}
-		if iss.Name == "oversized.md" && iss.Severity == SeverityError {
+		case iss.Name == "oversized.md" && iss.Severity == SeverityError:
 			sawOversizedRule = true
-		}
-		if iss.Name == "android-device-hub" {
-			sawPluginDirFalsePos = true
+		case iss.Name == "bad-trigger.md" && iss.Severity == SeverityError && strings.Contains(iss.Message, "alwaysOn"):
+			sawBadTrigger = true
+		case iss.Name == "missing-glob.md" && iss.Severity == SeverityError && strings.Contains(iss.Message, "globs"):
+			sawMissingGlob = true
+		case iss.Name == "p2" && iss.Kind == discover.KindPlugin && strings.Contains(iss.Message, "collides"):
+			sawCollision = true
+		case iss.Name == "long-desc" && strings.Contains(iss.Message, "1024"):
+			sawLongDesc = true
+		case iss.Name == "long-desc" && strings.Contains(iss.Message, "24000"):
+			sawPreloadLimit = true
+		case iss.Name == "android-device-hub":
+			sawPluginDirFP = true
 		}
 	}
 
-	if !sawDirMismatch || !sawBrokenLink || !sawOversizedRule {
-		t.Fatalf("missing expected lint issues: dirMismatch=%v brokenLink=%v oversized=%v; got=%+v", sawDirMismatch, sawBrokenLink, sawOversizedRule, issues)
+	if !sawDirMismatch || !sawBrokenLink || !sawOversizedRule || !sawBadTrigger || !sawMissingGlob || !sawCollision || !sawLongDesc || !sawPreloadLimit {
+		t.Fatalf("missing expected issues: dir=%v link=%v over=%v trig=%v glob=%v col=%v desc=%v preload=%v; got=%+v",
+			sawDirMismatch, sawBrokenLink, sawOversizedRule, sawBadTrigger, sawMissingGlob, sawCollision, sawLongDesc, sawPreloadLimit, issues)
 	}
-	if sawPluginDirFalsePos {
+	if sawPluginDirFP {
 		t.Fatalf("plugin skill should not trigger dir-mismatch error: %+v", issues)
 	}
 }

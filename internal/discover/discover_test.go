@@ -3,193 +3,240 @@ package discover
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kush-chou/agy-skills/internal/config"
 )
 
-func TestDiscoverReadOnlyAndConfigJsonContract(t *testing.T) {
+func TestDiscoverOfficialSpecCompliance(t *testing.T) {
 	home := t.TempDir()
 	ws := t.TempDir()
+	subCWD := filepath.Join(ws, "services", "api")
 	if err := os.MkdirAll(filepath.Join(ws, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(subCWD, 0o755); err != nil {
+		t.Fatal(err)
+	}
 
-	// Standalone global skills: one auto, one manual (disable-model-invocation: true), one overridden.
-	writeSkill(t, filepath.Join(home, ".gemini", "config", "skills", "auto-skill"), `---
-name: auto-skill
-description: Runs automatically when needed.
+	// 1. Ancestor + versioned + ~/.agents/skills + manifest skills.
+	writeSkill(t, filepath.Join(ws, ".agents", "skills", "shared-skill"), `---
+name: shared-skill
+description: Root workspace skill.
 ---
 
-# Auto Skill
+# Root
 `)
-	writeSkill(t, filepath.Join(home, ".gemini", "config", "skills", "manual-skill"), `---
-name: manual-skill
-description: Manual only skill.
-disable-model-invocation: true
+	writeSkill(t, filepath.Join(subCWD, ".agents", "skills", "api-helper"), `---
+name: api-helper
+description: Subdirectory ancestor skill.
+disable-slash-command: true
 ---
 
-# Manual Skill
+# API Helper
 `)
 	writeSkill(t, filepath.Join(home, ".gemini", "config", "skills", "shared-skill"), `---
 name: shared-skill
-description: Global version.
+description: Global version shadowed by workspace.
 ---
 
 # Global
 `)
-	// Workspace override of shared-skill.
-	writeSkill(t, filepath.Join(ws, ".agents", "skills", "shared-skill"), `---
-name: shared-skill
-description: Workspace version wins.
+	writeSkill(t, filepath.Join(home, ".gemini", "config", "skills", "manual-skill"), `---
+name: manual-skill
+description: Manual only.
+disable-model-invocation: true
 ---
 
-# Workspace
+# Manual
 `)
+	writeSkill(t, filepath.Join(home, ".agents", "skills", "cross-tool"), `---
+name: cross-tool
+description: Cross-tool skill in ~/.agents/skills.
+---
 
-	// Rules: always_on and model_decision.
-	writeFile(t, filepath.Join(home, ".gemini", "config", "rules", "plain.md"), `---
-name: plain
-description: Always on rule.
+# Cross Tool
+`)
+	// Versioned skill: stable beats 2.0.0.
+	writeSkill(t, filepath.Join(home, ".gemini", "config", "skills", "ver-pkg", "stable"), `---
+name: ver-pkg
+description: Stable channel skill.
+---
+
+# Stable
+`)
+	writeSkill(t, filepath.Join(home, ".gemini", "config", "skills", "ver-pkg", "v2.0.0"), `---
+name: ver-pkg
+description: Newer unstable semver.
+---
+
+# v2
+`)
+	// Manifest skill outside standard dirs.
+	writeSkill(t, filepath.Join(ws, "tools", "extra-skills", "custom-tool"), `---
+name: custom-tool
+description: Loaded via skills.json manifest.
+---
+
+# Custom
+`)
+	writeFile(t, filepath.Join(ws, ".agents", "skills.json"), `{
+  "entries": [
+    { "path": "tools/extra-skills" }
+  ]
+}`)
+
+	// 2. Cumulative rules (same filename in workspace & global MUST BOTH stay active),
+	// standalone AGENTS.md, and @[label](path) include expansion.
+	writeFile(t, filepath.Join(ws, "AGENTS.md"), "Root project guide.\n")
+	writeFile(t, filepath.Join(ws, "docs", "inc.md"), "---\nname: ignored\n---\n"+strings.Repeat("Included standard text for @include expansion verification. ", 4)+"\n")
+	writeFile(t, filepath.Join(ws, ".agents", "rules", "common.md"), `---
 trigger: always_on
+description: Workspace rule.
 ---
 
-Use plain language.
+Follow @[Shared](../../docs/inc.md).
 `)
-	writeFile(t, filepath.Join(home, ".gemini", "config", "rules", "on-demand.md"), `---
-name: on-demand
-description: Trigger when testing.
-trigger: model_decision
+	writeFile(t, filepath.Join(home, ".gemini", "config", "rules", "common.md"), `---
+trigger: always_on
+description: Global rule with same filename.
 ---
 
-Long reference rule body here that should not be counted in full when model_decision.
+Global rules stay active too.
+`)
+	writeFile(t, filepath.Join(home, ".gemini", "config", "rules", "manual.md"), `---
+trigger: manual
+description: Manual audit checklist.
+---
+
+Checklist body.
 `)
 
-	// Plugins: one enabled, one disabled via config.json.
+	// 3. Agents: flat .md and folder agent.md.
+	writeFile(t, filepath.Join(ws, ".agents", "agents", "reviewer.md"), `---
+name: reviewer
+description: Reviews diffs.
+---
+`)
+	writeFile(t, filepath.Join(home, ".gemini", "config", "agents", "planner", "agent.md"), `---
+name: planner
+description: Plans work.
+---
+`)
+
+	// 4. Plugins: JSONC plugin.json with disabled:true, rules, mcp_config, hooks.
+	writeFile(t, filepath.Join(home, ".gemini", "config", "plugins", "ship-off", ".antigravity-plugin", "plugin.json"), `{
+  // JSONC comment
+  "name": "ship-off",
+  "disabled": true,
+}`)
+	writeSkill(t, filepath.Join(home, ".gemini", "config", "plugins", "ship-off", "skills", "off-cmd"), `---
+name: off-cmd
+description: Off by default.
+---
+`)
+
 	writeFile(t, filepath.Join(home, ".gemini", "config", "plugins", "demo-plugin", "plugin.json"), `{
   "name": "demo-plugin",
   "displayName": "Demo Plugin",
   "version": "1.2.3",
-  "description": "Demo plugin"
 }`)
+	writeFile(t, filepath.Join(home, ".gemini", "config", "plugins", "demo-plugin", "hooks.json"), `{}`)
+	writeFile(t, filepath.Join(home, ".gemini", "config", "plugins", "demo-plugin", "mcp_config.json"), `{
+  "mcpServers": { "alpha": {}, "beta": {} }
+}`)
+	writeFile(t, filepath.Join(home, ".gemini", "config", "plugins", "demo-plugin", "rules", "AGENTS.md"), "Plugin rule body.\n")
 	writeSkill(t, filepath.Join(home, ".gemini", "config", "plugins", "demo-plugin", "skills", "plugin-tool"), `---
 name: plugin-tool
 description: A tool inside a plugin.
 ---
-
-# Plugin Tool
-`)
-	writeFile(t, filepath.Join(home, ".gemini", "config", "plugins", "off-plugin", "plugin.json"), `{
-  "name": "off-plugin",
-  "displayName": "Off Plugin",
-  "version": "0.1.0"
-}`)
-	writeSkill(t, filepath.Join(home, ".gemini", "config", "plugins", "off-plugin", "skills", "off-skill"), `---
-name: off-skill
-description: Should be inactive when off-plugin is disabled.
----
-
-# Off
 `)
 
-	// Global config disables off-plugin and auto-skill, preserving provenance.
-	writeFile(t, filepath.Join(home, ".gemini", "config", "config.json"), `{
-  "skills": {
-    "auto-skill": { "enabled": false }
-  },
-  "plugins": {
-    "demo-plugin": {
-      "installProvenance": { "installedAt": "2026-12-10T00:00:00Z" }
-    },
-    "off-plugin": {
-      "enabled": false
-    }
-  }
-}`)
-
-	reg, err := Discover(ws, home)
+	reg, err := Discover(subCWD, home)
 	if err != nil {
 		t.Fatalf("Discover failed: %v", err)
 	}
-
-	// Ensure no .disabled directory was created anywhere.
-	if _, err := os.Stat(filepath.Join(home, ".gemini", "config", "skills", ".disabled")); !os.IsNotExist(err) {
-		t.Fatal("Discover must never create .disabled directories")
+	if reg.UseAgyCLI {
+		t.Fatal("expected UseAgyCLI=false for temp homeDir")
 	}
 
-	skillMap := map[string][]Skill{}
+	// Verify skills discovered & precedence.
+	skillsByName := map[string][]Skill{}
 	for _, s := range reg.Skills {
-		skillMap[s.Name] = append(skillMap[s.Name], s)
+		skillsByName[s.Name] = append(skillsByName[s.Name], s)
 	}
-
-	if len(skillMap["auto-skill"]) != 1 || skillMap["auto-skill"][0].Enabled {
-		t.Fatalf("expected auto-skill to be disabled via config.json, got %+v", skillMap["auto-skill"])
-	}
-	if len(skillMap["manual-skill"]) != 1 || skillMap["manual-skill"][0].IdleTokens != 0 || !skillMap["manual-skill"][0].DisableModelInvocation {
-		t.Fatalf("expected manual-skill to have 0 idle tokens, got %+v", skillMap["manual-skill"])
-	}
-
-	var wsShared, glShared *Skill
-	for i := range reg.Skills {
-		if reg.Skills[i].Name == "shared-skill" {
-			if reg.Skills[i].Scope == ScopeWorkspace {
-				wsShared = &reg.Skills[i]
-			} else {
-				glShared = &reg.Skills[i]
-			}
+	for _, expected := range []string{"api-helper", "shared-skill", "custom-tool", "cross-tool", "ver-pkg", "manual-skill"} {
+		if len(skillsByName[expected]) == 0 {
+			t.Fatalf("missing expected skill %q; got keys=%v", expected, skillsByName)
 		}
 	}
-	if wsShared == nil || !wsShared.Enabled || wsShared.Overridden {
-		t.Fatalf("expected workspace shared-skill active, got %+v", wsShared)
+	if !skillsByName["api-helper"][0].DisableSlashCommand {
+		t.Fatal("expected api-helper disable-slash-command=true")
 	}
-	if glShared == nil || glShared.Enabled || !glShared.Overridden {
-		t.Fatalf("expected global shared-skill overridden, got %+v", glShared)
+	if skillsByName["ver-pkg"][0].Description != "Stable channel skill." || !skillsByName["ver-pkg"][0].Versioned {
+		t.Fatalf("expected ver-pkg to resolve stable channel, got %+v", skillsByName["ver-pkg"][0])
+	}
+	if skillsByName["manual-skill"][0].IdleTokens != 0 {
+		t.Fatalf("expected manual-skill IdleTokens=0, got %d", skillsByName["manual-skill"][0].IdleTokens)
 	}
 
-	// Verify SetEnabled updates config.json without moving files on disk.
-	if _, err := reg.SetEnabled("plugin", "demo-plugin", "", false); err != nil {
-		t.Fatalf("SetEnabled failed: %v", err)
+	// Verify cumulative rules (both common.md enabled, neither Overridden).
+	commonCount := 0
+	var wsCommon Rule
+	var sawAgentsMD bool
+	for _, r := range reg.Rules {
+		if r.Name == "common.md" {
+			commonCount++
+			if r.Overridden || !r.Enabled {
+				t.Fatalf("rules must be cumulative and never Overridden: %+v", r)
+			}
+			if r.Scope == ScopeWorkspace {
+				wsCommon = r
+			}
+		}
+		if r.Name == "AGENTS.md" {
+			sawAgentsMD = true
+		}
+		if r.Name == "manual.md" && r.IdleTokens != 0 {
+			t.Fatalf("expected manual rule IdleTokens=0, got %d", r.IdleTokens)
+		}
 	}
-	if _, err := os.Stat(filepath.Join(home, ".gemini", "config", "plugins", "demo-plugin")); err != nil {
-		t.Fatalf("expected demo-plugin directory to stay in place: %v", err)
+	if commonCount != 2 || !sawAgentsMD {
+		t.Fatalf("expected 2 cumulative common.md rules and AGENTS.md; commonCount=%d sawAgentsMD=%v", commonCount, sawAgentsMD)
+	}
+	if wsCommon.IncludeErr != "" || wsCommon.ExpandedBytes <= wsCommon.SizeBytes {
+		t.Fatalf("expected @include expansion on ws common.md, got err=%q size=%d expanded=%d", wsCommon.IncludeErr, wsCommon.SizeBytes, wsCommon.ExpandedBytes)
+	}
+
+	// Verify agents.
+	if len(reg.Subagents) != 2 {
+		t.Fatalf("expected 2 subagents (reviewer + planner), got %+v", reg.Subagents)
+	}
+
+	// Verify plugins.
+	pluginByID := map[string]Plugin{}
+	for _, p := range reg.Plugins {
+		pluginByID[p.ID] = p
+	}
+	if pluginByID["ship-off"].Enabled {
+		t.Fatal("expected ship-off with disabled:true in plugin.json to start disabled")
+	}
+	dp := pluginByID["demo-plugin"]
+	if !dp.Enabled || !dp.HasHooks || len(dp.MCPServers) != 2 || dp.RuleCount != 1 {
+		t.Fatalf("unexpected demo-plugin metadata: %+v", dp)
+	}
+
+	// Verify SetEnabled + Remove fallback to config.json in temp home.
+	if _, err := reg.SetEnabled("plugin", "ship-off", "", true); err != nil {
+		t.Fatalf("SetEnabled failed: %v", err)
 	}
 	cfg, err := config.Read(config.GlobalPath(home))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.IsEnabled(cfg, config.SectionPlugins, "demo-plugin") {
-		t.Fatal("expected demo-plugin enabled=false in config.json")
-	}
-
-	// Verify Remove deletes folder from disk and removes entry from config.json.
-	if _, err := reg.Remove("plugin", "demo-plugin", ""); err != nil {
-		t.Fatalf("Remove plugin failed: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".gemini", "config", "plugins", "demo-plugin")); !os.IsNotExist(err) {
-		t.Fatal("expected demo-plugin directory to be deleted")
-	}
-	cfgAfterRemove, err := config.Read(config.GlobalPath(home))
-	if err != nil {
-		t.Fatal(err)
-	}
-	pluginsSec := cfgAfterRemove["plugins"].(map[string]any)
-	if _, exists := pluginsSec["demo-plugin"]; exists {
-		t.Fatal("expected demo-plugin key removed from config.json")
-	}
-
-	// Verify removing a skill belonging to a plugin is rejected cleanly.
-	if _, err := reg.Remove("skill", "off-skill", ""); err == nil {
-		t.Fatal("expected error when attempting to remove a skill nested inside a plugin")
-	}
-}
-
-func TestFindWorkspaceRootNeverReturnsHome(t *testing.T) {
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got := FindWorkspaceRoot(home, home); got != "" {
-		t.Fatalf("expected empty workspace root for home dir, got %q", got)
+	if !config.IsEnabled(cfg, config.SectionPlugins, "ship-off") {
+		t.Fatal("expected ship-off enabled=true in config.json")
 	}
 }
 

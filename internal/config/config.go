@@ -1,7 +1,9 @@
-// Package config reads and atomically writes Antigravity config.json state.
+// Package config reads and atomically writes Antigravity config.json state
+// and parses JSONC manifests.
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -75,7 +77,8 @@ func Read(path string) (map[string]any, error) {
 	return data, nil
 }
 
-// WriteAtomic writes data as formatted JSON to a sibling temp file, fsyncs, and renames.
+// WriteAtomic writes data as formatted JSON to a sibling temp file at mode 0600,
+// fsyncs, and renames it over path.
 func WriteAtomic(path string, data map[string]any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -103,6 +106,9 @@ func WriteAtomic(path string, data map[string]any) error {
 	if _, err := tmp.Write(encoded); err != nil {
 		return err
 	}
+	if err := tmp.Chmod(0o600); err != nil {
+		return err
+	}
 	if err := tmp.Sync(); err != nil {
 		return err
 	}
@@ -116,32 +122,32 @@ func WriteAtomic(path string, data map[string]any) error {
 	return nil
 }
 
-// IsEnabled returns whether name in section is enabled, defaulting to true when omitted.
-func IsEnabled(cfg map[string]any, section, name string) bool {
+// HasExplicitEnabled checks whether cfg[section][name]["enabled"] is explicitly set.
+func HasExplicitEnabled(cfg map[string]any, section, name string) (bool, bool) {
 	if cfg == nil {
-		return true
+		return false, false
 	}
-	secRaw, ok := cfg[section]
+	secMap, ok := cfg[section].(map[string]any)
 	if !ok {
-		return true
+		return false, false
 	}
-	secMap, ok := secRaw.(map[string]any)
+	entry, ok := secMap[name].(map[string]any)
 	if !ok {
-		return true
-	}
-	entryRaw, ok := secMap[name]
-	if !ok {
-		return true
-	}
-	entry, ok := entryRaw.(map[string]any)
-	if !ok {
-		return true
+		return false, false
 	}
 	enabled, ok := entry["enabled"].(bool)
 	if !ok {
-		return true
+		return false, false
 	}
-	return enabled
+	return enabled, true
+}
+
+// IsEnabled returns whether name in section is enabled, defaulting to true when omitted.
+func IsEnabled(cfg map[string]any, section, name string) bool {
+	if enabled, ok := HasExplicitEnabled(cfg, section, name); ok {
+		return enabled
+	}
+	return true
 }
 
 // SetEnabled sets enabled on cfg[section][name] while preserving sibling fields.
@@ -174,6 +180,106 @@ func DeleteEntry(cfg map[string]any, section, name string) bool {
 	}
 	delete(secMap, name)
 	return true
+}
+
+// StripJSONC removes // line comments, /* ... */ block comments, and trailing commas
+// outside JSON string literals so JSONC manifests parse with encoding/json.
+func StripJSONC(src []byte) []byte {
+	var noComments bytes.Buffer
+	inString := false
+	escaped := false
+
+	for i := 0; i < len(src); i++ {
+		c := src[i]
+		if inString {
+			noComments.WriteByte(c)
+			if escaped {
+				escaped = false
+				continue
+			}
+			if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inString = false
+			}
+			continue
+		}
+
+		if c == '"' {
+			inString = true
+			noComments.WriteByte(c)
+			continue
+		}
+
+		if c == '/' && i+1 < len(src) {
+			next := src[i+1]
+			if next == '/' {
+				i += 2
+				for i < len(src) && src[i] != '\n' {
+					i++
+				}
+				if i < len(src) && src[i] == '\n' {
+					noComments.WriteByte('\n')
+				}
+				continue
+			}
+			if next == '*' {
+				i += 2
+				for i+1 < len(src) && !(src[i] == '*' && src[i+1] == '/') {
+					if src[i] == '\n' {
+						noComments.WriteByte('\n')
+					}
+					i++
+				}
+				i++ // skip '/'
+				continue
+			}
+		}
+
+		noComments.WriteByte(c)
+	}
+
+	raw := noComments.Bytes()
+	var out bytes.Buffer
+	inString = false
+	escaped = false
+
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if inString {
+			out.WriteByte(c)
+			if escaped {
+				escaped = false
+				continue
+			}
+			if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inString = false
+			}
+			continue
+		}
+
+		if c == '"' {
+			inString = true
+			out.WriteByte(c)
+			continue
+		}
+
+		if c == ',' {
+			j := i + 1
+			for j < len(raw) && (raw[j] == ' ' || raw[j] == '\t' || raw[j] == '\n' || raw[j] == '\r') {
+				j++
+			}
+			if j < len(raw) && (raw[j] == '}' || raw[j] == ']') {
+				continue
+			}
+		}
+
+		out.WriteByte(c)
+	}
+
+	return out.Bytes()
 }
 
 func isRegularFile(path string) bool {
