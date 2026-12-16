@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Check, Copy, Eye, EyeOff, ShieldCheck, Terminal } from 'lucide-react';
 
-type InstallMethodId = 'brew' | 'go' | 'curl';
+type InstallMethodId = 'curl' | 'go';
 
 interface InstallMethod {
   id: InstallMethodId;
@@ -16,11 +16,12 @@ interface InstallMethod {
 
 const INSTALL_METHODS: InstallMethod[] = [
   {
-    id: 'brew',
-    label: 'Homebrew',
+    id: 'curl',
+    label: 'Verified Shell',
     badge: 'Recommended',
-    command: 'brew install kushchou/tap/agy-skills',
-    note: 'Signed macOS & Linux formula via GoReleaser. Easy upgrades via brew upgrade.',
+    command: 'curl -fsSL https://agy-skills.sh/install.sh | bash',
+    dryRunCommand: 'curl -fsSL https://agy-skills.sh/install.sh | bash -s -- --dry-run',
+    note: 'Downloads tagged GitHub Release tarball and verifies SHA-256 against checksums.txt.',
   },
   {
     id: 'go',
@@ -28,17 +29,10 @@ const INSTALL_METHODS: InstallMethod[] = [
     command: 'go install github.com/kushchou/agy-skills/cmd/agy-skills@latest',
     note: 'Built directly from source and verified against proxy.golang.org & sum.golang.org.',
   },
-  {
-    id: 'curl',
-    label: 'Verified Shell',
-    command: 'curl -fsSL https://agy-skills.sh/install.sh | bash',
-    dryRunCommand: 'curl -fsSL https://agy-skills.sh/install.sh | bash -s -- --dry-run',
-    note: 'Downloads tagged GitHub Release tarball and verifies SHA-256 against checksums.txt.',
-  },
 ];
 
 export function Hero() {
-  const [selectedId, setSelectedId] = useState<InstallMethodId>('brew');
+  const [selectedId, setSelectedId] = useState<InstallMethodId>('curl');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showScript, setShowScript] = useState(false);
   const [scriptText, setScriptText] = useState<string | null>(null);
