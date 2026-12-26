@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agy-skills: measure what Antigravity skills and rules cost in context</title>
+<meta name="description" content="agy-skills is a Go terminal program that audits your Antigravity skills, rules and plugins, and measures them against two separate 20,000-token budgets.">
+<meta name="theme-color" content="#25251b">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@400;500&family=National+Park:wght@300;400;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<script>document.documentElement.className = 'js';</script>
+</head>
+<body>
+<a class="skip" href="#gauge">Skip to the gauge</a>
+<header class="top">
+  <a class="mark" href="#top" aria-label="agy-skills, top of page">agy-skills</a>
+  <nav aria-label="Page">
+    <a href="#commands">Commands</a>
+    <a href="#triggers">Rule triggers</a>
+    <a href="#install">Install</a>
+    <a class="gh" href="https://github.com/kushchou/agy-skills">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+<section class="inst" id="inst" aria-label="Context gauge">
+  <div class="intro">
+    <h1>Measure what your Antigravity skills and rules cost in&nbsp;context.</h1>
+    <p>agy-skills runs in your terminal. It estimates the tokens your setup uses while idle, and what is left of two separate <span class="nw">20,000-token</span> budgets.</p>
+  </div>
+
+  <div class="lcd meter" id="meter">
+    <div class="read" id="readC">
+      <h2>Customizations</h2>
+      <p class="big">16,737</p>
+      <p class="state">3,263 left of 20,000</p>
+      <p class="hd">Most at risk of eviction</p>
+      <ol><li>sample-cloud:blob-storage 275</li><li>sample-docs:diagram-captions 273</li><li>sample-cloud:deploy-preview 272</li></ol>
+    </div>
+    <div class="read" id="readR">
+      <h2>Rules</h2>
+      <p class="big">14,811</p>
+      <p class="state">5,189 left of 20,000</p>
+      <p class="hd">Largest rules</p>
+      <ol><li>GEMINI.md 5,350</li><li>api-style.md 4,475</li><li>AGENTS.md 3,975</li></ol>
+    </div>
+  </div>
+
+  <div class="gauge" id="gauge">
+    <canvas id="cvG" aria-hidden="true"></canvas>
+    <div class="cap capC"><span class="nm">Customizations</span><span class="what">skills, plugin skills and subagents</span><span class="first" id="firstC"></span><span class="mini" id="miniC"></span></div>
+    <div class="ch" id="chC" tabindex="0" role="slider" aria-label="Blocks in the Customizations channel, smallest to largest" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-describedby="chHelp"></div>
+    <div class="scale" id="scale" aria-hidden="true"></div>
+    <div class="ch" id="chR" tabindex="0" role="slider" aria-label="Blocks in the Rules channel, smallest to largest" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-describedby="chHelp"></div>
+    <div class="cap capR"><span class="nm">Rules</span><span class="what">including rules that come with a plugin</span><span class="first" id="firstR"></span><span class="mini" id="miniR"></span></div>
+    <div class="limit" aria-hidden="true"><span>20,000 limit</span></div>
+    <p class="vh" id="chHelp">Use the arrow keys to move between blocks and Enter to switch one off.</p>
+    <div class="tag" id="tag" hidden></div>
+  </div>
+
+  <div class="rack" id="rack">
+    <canvas id="cvR" aria-hidden="true"></canvas>
+    <div class="row" data-g="plugins"><h2 class="side">Plugins</h2><div class="mods"></div></div>
+    <div class="row" data-g="rules"><h2 class="side">Rules</h2><div class="mods"></div></div>
+    <div class="row last" data-g="skills"><h2 class="side">Skills</h2><div class="mods"></div>
+      <div class="ctl">
+        <p>A made-up sample set, counted the way agy-skills counts. Each block is as wide as its token cost, and the largest sit nearest the limit. Press an item to switch it on or off.</p>
+        <button type="button" class="key" id="all">Switch all on</button>
+        <button type="button" class="key" id="reset">Reset the sample</button>
+      </div>
+    </div>
+    <noscript><p class="nojs">The blocks and switches need JavaScript. The reading above and the printout below show a made-up sample set, counted the way agy-skills counts.</p></noscript>
+  </div>
+  <p class="vh" id="live" role="status"></p>
+</section>
+
+<section class="cmds" id="commands">
+  <div class="cmdhead">
+    <h2>The same set, as the commands print it</h2>
+    <p id="cmdNote">The program shows two budgets because Antigravity keeps them apart: a large rule does not use up room meant for skills.</p>
+  </div>
+  <div class="scope">
+    <div class="keys" role="group" aria-label="Command to show" id="keys">
+      <button type="button" class="key" data-c="status" aria-pressed="true">status</button>
+      <button type="button" class="key" data-c="lint" aria-pressed="false">lint</button>
+      <button type="button" class="key" data-c="plugins" aria-pressed="false">list --kind plugins</button>
+      <button type="button" class="key" data-c="skills" aria-pressed="false">list --kind skills</button>
+      <button type="button" class="key" data-c="rules" aria-pressed="false">list --kind rules</button>
+      <button type="button" class="key" data-c="subagents" aria-pressed="false">list --kind subagents</button>
+    </div>
+    <div class="lcd screen">
+      <p class="prompt"><span id="cmdLine">agy-skills status</span></p>
+      <div class="out" id="out" tabindex="0" role="region" aria-label="Command output for the sample set"><div>Antigravity Customizations Status</div><div>Workspace:       /home/sample/project</div><div>Customizations:  [████████████████░░░░] 16737 / 20000 tokens (83.7%)</div><div>Rules:           [██████████████░░░░░░] 14811 / 20000 tokens (74.1%)</div><div>&nbsp;</div><div>  Skills:     3 active, 0 disabled (1 manual/0-tok)</div><div>  Plugins:    5 active (88 skills, ~15689 tok), 1 disabled</div><div>  Rules:      6 active (~14811 tok), 1 disabled</div><div>  Subagents:  7 active (~684 tok), 0 disabled</div><div>  Lint:       2 error(s), 1 warning(s)</div><div>  Top eviction risk: sample-cloud:blob-storage (~275 tok), sample-docs:diagram-captions (~273 tok), sample-cloud:deploy-preview (~272 tok)</div><div>  Top rule load:     GEMINI.md (~5350 tok), api-style.md (~4475 tok), AGENTS.md (~3975 tok)</div></div>
+    </div>
+  </div>
+  <p class="tail">With no command, <code>agy-skills</code> opens a two-pane terminal interface where the space bar switches an item on or off. Add <code>--json</code> to any of these for output a script can read. <code>lint</code> exits with an error code when it finds an error, so it can stop a build.</p>
+</section>
+
+<section class="trig" id="triggers">
+  <div class="dial" id="dial">
+    <svg viewBox="-200 -200 400 400" aria-hidden="true" id="knob"></svg>
+    <fieldset>
+      <legend class="vh">Trigger set in the sample rule</legend>
+      <label data-a="-108"><input type="radio" name="trig" value="always_on" checked><span>always_on</span></label>
+      <label data-a="-54"><input type="radio" name="trig" value="model_decision"><span>model_decision</span></label>
+      <label data-a="0"><input type="radio" name="trig" value="glob"><span>glob</span></label>
+      <label data-a="54"><input type="radio" name="trig" value="manual"><span>manual</span></label>
+      <label data-a="108"><input type="radio" name="trig" value=""><span>no trigger</span></label>
+    </fieldset>
+  </div>
+  <noscript><p class="nojs">With <code>always_on</code> this rule costs 3,550 tokens. With <code>model_decision</code> or <code>glob</code> it costs 37, with <code>manual</code> nothing, and with no trigger Antigravity ignores it.</p></noscript>
+  <div class="trigtxt">
+    <h2>One line in a rule decides what it&nbsp;costs</h2>
+    <p>Here is a sample rule, docs-tone.md, with a <span class="nw">14,200-byte</span> body and a <span class="nw">96-byte</span> description. Turn the dial to change its trigger.</p>
+    <div class="file" aria-hidden="true"><i>---</i>
+<span id="fmTrig">trigger: always_on</span>
+<span id="fmGlob"></span>description: <span class="dim">(96 bytes)</span>
+<i>---</i>
+<span class="dim">(14,200 bytes)</span></div>
+    <div class="cost" role="status">
+      <div class="costbar"><b id="tBar"></b></div>
+      <p class="costn"><span id="tTok">3,550</span> tokens</p>
+      <p id="tWhy">The whole body is counted, up to a cap of 24,000 bytes.</p>
+      <p class="lintline" id="tLint" hidden></p>
+    </div>
+  </div>
+</section>
+
+<section class="inst2" id="install">
+  <div class="inhead">
+    <h2>Install</h2>
+    <p>The first command is for macOS and Linux, on amd64 or arm64. It downloads a release and checks it before unpacking. The second builds from source with Go.</p>
+  </div>
+  <div class="cmdrows">
+    <div class="copyrow"><code>curl -fsSL <span>https://agy-skills.sh/install.sh</span> | bash</code><button type="button" class="key copy">Copy</button></div>
+    <div class="copyrow"><code>go install <span>github.com/kushchou/</span><wbr><span>agy-skills/cmd/agy-skills@latest</span></code><button type="button" class="key copy">Copy</button></div>
+  </div>
+
+  <div class="drawer" id="drawer">
+    <div class="inside" id="inside"><div class="clip">
+      <div class="well">
+        <div class="steps">
+          <h3>What the script does</h3>
+          <ol id="steps">
+            <li><button type="button" data-l="53-74"><b>Checks your system</b> It stops unless you are on macOS or Linux, amd64 or arm64.</button></li>
+            <li><button type="button" data-l="86-105"><b>Finds the release</b> It asks GitHub for the latest tag, or uses the one you pass with <code>--version</code>.</button></li>
+            <li><button type="button" data-l="113-123"><b>Stops here on a dry run</b> It prints the addresses and the destination, and downloads nothing.</button></li>
+            <li><button type="button" data-l="125-130"><b>Downloads two files</b> The archive and checksums.txt go to a temporary folder that is deleted at the end.</button></li>
+            <li><button type="button" data-l="132-146"><b>Compares the SHA-256</b> If the archive does not match checksums.txt, it stops before unpacking.</button></li>
+            <li><button type="button" data-l="148-158"><b>Installs one file</b> It moves the program to ~/.local/bin, or the folder you pass with <code>--dir</code>.</button></li>
+          </ol>
+        </div>
+        <figure class="src">
+          <figcaption>install.sh</figcaption>
+          <pre id="src" tabindex="0" role="region" aria-label="Full text of install.sh"><span data-n="1">#!/usr/bin/env bash</span><span data-n="2"># Checksum-verified release installer for agy-skills (https://agy-skills.sh).</span><span data-n="3"># Usage:</span><span data-n="4">#   curl -fsSL https://agy-skills.sh/install.sh | bash</span><span data-n="5">#   curl -fsSL https://agy-skills.sh/install.sh | bash -s -- --dry-run</span><span data-n="6">set -euo pipefail</span><span data-n="7"> </span><span data-n="8">REPO="kushchou/agy-skills"</span><span data-n="9">INSTALL_DIR="${AGY_SKILLS_INSTALL_DIR:-$HOME/.local/bin}"</span><span data-n="10">VERSION=""</span><span data-n="11">DRY_RUN=false</span><span data-n="12"> </span><span data-n="13">usage() {</span><span data-n="14">  cat &lt;&lt;'EOF'</span><span data-n="15">agy-skills release installer</span><span data-n="16"> </span><span data-n="17">Options:</span><span data-n="18">  --version &lt;tag&gt;   Install a specific release tag (e.g. v0.2.0). Defaults to latest.</span><span data-n="19">  --dir &lt;path&gt;      Destination directory (default: ~/.local/bin).</span><span data-n="20">  --dry-run         Print resolved platform, release URLs, and target path without downloading.</span><span data-n="21">  -h, --help        Show this help message.</span><span data-n="22">EOF</span><span data-n="23">}</span><span data-n="24"> </span><span data-n="25">while [ $# -gt 0 ]; do</span><span data-n="26">  case "$1" in</span><span data-n="27">    --version)</span><span data-n="28">      [ $# -ge 2 ] || { echo "Error: --version requires an argument" &gt;&amp;2; exit 2; }</span><span data-n="29">      VERSION="$2"</span><span data-n="30">      shift 2</span><span data-n="31">      ;;</span><span data-n="32">    --dir)</span><span data-n="33">      [ $# -ge 2 ] || { echo "Error: --dir requires an argument" &gt;&amp;2; exit 2; }</span><span data-n="34">      INSTALL_DIR="$2"</span><span data-n="35">      shift 2</span><span data-n="36">      ;;</span><span data-n="37">    --dry-run)</span><span data-n="38">      DRY_RUN=true</span><span data-n="39">      shift</span><span data-n="40">      ;;</span><span data-n="41">    -h|--help)</span><span data-n="42">      usage</span><span data-n="43">      exit 0</span><span data-n="44">      ;;</span><span data-n="45">    *)</span><span data-n="46">      echo "Error: unknown option '$1'" &gt;&amp;2</span><span data-n="47">      usage &gt;&amp;2</span><span data-n="48">      exit 2</span><span data-n="49">      ;;</span><span data-n="50">  esac</span><span data-n="51">done</span><span data-n="52"> </span><span data-n="53">detect_os() {</span><span data-n="54">  case "$(uname -s)" in</span><span data-n="55">    Darwin) echo "darwin" ;;</span><span data-n="56">    Linux)  echo "linux" ;;</span><span data-n="57">    *)</span><span data-n="58">      echo "Error: unsupported OS '$(uname -s)' (supported: darwin, linux)" &gt;&amp;2</span><span data-n="59">      exit 1</span><span data-n="60">      ;;</span><span data-n="61">  esac</span><span data-n="62">}</span><span data-n="63"> </span><span data-n="64">detect_arch() {</span><span data-n="65">  case "$(uname -m)" in</span><span data-n="66">    x86_64|amd64)  echo "amd64" ;;</span><span data-n="67">    arm64|aarch64) echo "arm64" ;;</span><span data-n="68">    *)</span><span data-n="69">      echo "Error: unsupported architecture '$(uname -m)' (supported: amd64, arm64)" &gt;&amp;2</span><span data-n="70">      exit 1</span><span data-n="71">      ;;</span><span data-n="72">  esac</span><span data-n="73">}</span><span data-n="74"> </span><span data-n="75">sha256_file() {</span><span data-n="76">  if command -v shasum &gt;/dev/null 2&gt;&amp;1; then</span><span data-n="77">    shasum -a 256 "$1" | awk '{print $1}'</span><span data-n="78">  elif command -v sha256sum &gt;/dev/null 2&gt;&amp;1; then</span><span data-n="79">    sha256sum "$1" | awk '{print $1}'</span><span data-n="80">  else</span><span data-n="81">    echo "Error: neither shasum nor sha256sum is available for SHA-256 verification." &gt;&amp;2</span><span data-n="82">    exit 1</span><span data-n="83">  fi</span><span data-n="84">}</span><span data-n="85"> </span><span data-n="86">resolve_latest_tag() {</span><span data-n="87">  local api_url="https://api.github.com/repos/${REPO}/releases/latest"</span><span data-n="88">  local tag</span><span data-n="89">  tag="$(curl -fsSL "$api_url" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"</span><span data-n="90">  if [ -z "$tag" ]; then</span><span data-n="91">    echo "Error: could not resolve latest release tag from ${api_url}" &gt;&amp;2</span><span data-n="92">    echo "Tip: if no release has been published yet, install via: go install github.com/${REPO}/cmd/agy-skills@latest" &gt;&amp;2</span><span data-n="93">    exit 1</span><span data-n="94">  fi</span><span data-n="95">  echo "$tag"</span><span data-n="96">}</span><span data-n="97"> </span><span data-n="98">OS="$(detect_os)"</span><span data-n="99">ARCH="$(detect_arch)"</span><span data-n="100"> </span><span data-n="101">if [ -n "$VERSION" ]; then</span><span data-n="102">  TAG="v${VERSION#v}"</span><span data-n="103">else</span><span data-n="104">  TAG="$(resolve_latest_tag)"</span><span data-n="105">fi</span><span data-n="106"> </span><span data-n="107">ARCHIVE="agy-skills_${OS}_${ARCH}.tar.gz"</span><span data-n="108">BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"</span><span data-n="109">ARCHIVE_URL="${BASE_URL}/${ARCHIVE}"</span><span data-n="110">CHECKSUM_URL="${BASE_URL}/checksums.txt"</span><span data-n="111">TARGET_BIN="${INSTALL_DIR}/agy-skills"</span><span data-n="112"> </span><span data-n="113">if [ "$DRY_RUN" = true ]; then</span><span data-n="114">  cat &lt;&lt;EOF</span><span data-n="115">[dry-run] agy-skills installer</span><span data-n="116">  Platform:     ${OS}/${ARCH}</span><span data-n="117">  Release tag:  ${TAG}</span><span data-n="118">  Archive URL:  ${ARCHIVE_URL}</span><span data-n="119">  Checksum URL: ${CHECKSUM_URL}</span><span data-n="120">  Destination:  ${TARGET_BIN}</span><span data-n="121">EOF</span><span data-n="122">  exit 0</span><span data-n="123">fi</span><span data-n="124"> </span><span data-n="125">TMP_DIR="$(mktemp -d)"</span><span data-n="126">trap 'rm -rf "$TMP_DIR"' EXIT</span><span data-n="127"> </span><span data-n="128">echo "Downloading ${ARCHIVE} (${TAG})..."</span><span data-n="129">curl -fsSL -o "${TMP_DIR}/${ARCHIVE}" "${ARCHIVE_URL}"</span><span data-n="130">curl -fsSL -o "${TMP_DIR}/checksums.txt" "${CHECKSUM_URL}"</span><span data-n="131"> </span><span data-n="132">EXPECTED_SHA="$(awk -v file="$ARCHIVE" '$2 == file || $2 == "*" file {print $1; exit}' "${TMP_DIR}/checksums.txt")"</span><span data-n="133">if [ -z "$EXPECTED_SHA" ]; then</span><span data-n="134">  echo "Error: checksum entry for ${ARCHIVE} not found in checksums.txt" &gt;&amp;2</span><span data-n="135">  exit 1</span><span data-n="136">fi</span><span data-n="137"> </span><span data-n="138">ACTUAL_SHA="$(sha256_file "${TMP_DIR}/${ARCHIVE}")"</span><span data-n="139">if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then</span><span data-n="140">  echo "Error: SHA-256 mismatch for ${ARCHIVE}!" &gt;&amp;2</span><span data-n="141">  echo "  expected: ${EXPECTED_SHA}" &gt;&amp;2</span><span data-n="142">  echo "  actual:   ${ACTUAL_SHA}" &gt;&amp;2</span><span data-n="143">  exit 1</span><span data-n="144">fi</span><span data-n="145"> </span><span data-n="146">echo "Verified SHA-256: ${ACTUAL_SHA}"</span><span data-n="147"> </span><span data-n="148">tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "${TMP_DIR}"</span><span data-n="149">if [ ! -f "${TMP_DIR}/agy-skills" ]; then</span><span data-n="150">  echo "Error: extracted archive did not contain 'agy-skills' binary" &gt;&amp;2</span><span data-n="151">  exit 1</span><span data-n="152">fi</span><span data-n="153"> </span><span data-n="154">mkdir -p "${INSTALL_DIR}"</span><span data-n="155">chmod 0755 "${TMP_DIR}/agy-skills"</span><span data-n="156">mv -f "${TMP_DIR}/agy-skills" "${TARGET_BIN}"</span><span data-n="157"> </span><span data-n="158">echo "Installed: ${TARGET_BIN}"</span><span data-n="159">"${TARGET_BIN}" --version</span><span data-n="160"> </span><span data-n="161">case ":${PATH}:" in</span><span data-n="162">  *":${INSTALL_DIR}:"*) ;;</span><span data-n="163">  *)</span><span data-n="164">    echo "Note: add ${INSTALL_DIR} to your PATH to run 'agy-skills' directly."</span><span data-n="165">    ;;</span><span data-n="166">esac</span></pre>
+        </figure>
+        <div class="sha">
+          <h3>Try the checksum test</h3>
+          <p>A short sample text stands in for the archive. Change one character and the whole sum changes.</p>
+          <label class="arch" for="arch">Sample archive</label>
+          <input id="arch" type="text" value="sample archive, version 1" maxlength="60" autocomplete="off" spellcheck="false">
+          <div class="sums"><dl>
+            <dt>Expected, from checksums.txt</dt><dd id="shaE">43e767c7fb9d1c4c810d65420dda6a368382256ac772b97183725182b8cf774d</dd>
+            <dt>Actual, worked out from the archive</dt><dd id="shaA">43e767c7fb9d1c4c810d65420dda6a368382256ac772b97183725182b8cf774d</dd>
+          </dl>
+          <p class="verdict" id="shaV" role="status">Verified SHA-256. The script goes on to unpack the archive.</p></div>
+        </div>
+        <div class="dry">
+          <h3>See the plan first</h3>
+          <div class="copyrow"><code>curl -fsSL <span>https://agy-skills.sh/install.sh</span> | <span>bash -s</span> <span>-- --dry-run</span></code><button type="button" class="key copy">Copy</button></div>
+          <pre tabindex="0" role="region" aria-label="Example dry run output">[dry-run] agy-skills installer
+  Platform:     darwin/arm64
+  Release tag:  [latest tag]
+  Archive URL:  https://github.com/kushchou/agy-skills/releases/download/[latest tag]/agy-skills_darwin_arm64.tar.gz
+  Checksum URL: https://github.com/kushchou/agy-skills/releases/download/[latest tag]/checksums.txt
+  Destination:  ~/.local/bin/agy-skills</pre>
+        </div>
+      </div>
+    </div></div>
+    <button type="button" class="front" id="pull" aria-expanded="true" aria-controls="inside">
+      <span class="plate"><span id="pullTxt">Close the drawer</span><small>install.sh, 166 lines</small></span>
+      <span class="grip" aria-hidden="true"></span>
+    </button>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>Made by Kushagra Choudhary at Substrata Superintelligence Labs.</p>
+  <p><a href="https://github.com/kushchou/agy-skills">Source code</a><a href="https://github.com/kushchou">@kushchou</a></p>
+</footer>
+<script src="assets/engine.js"></script>
+<script src="assets/page.js"></script>
+</body>
+</html>
